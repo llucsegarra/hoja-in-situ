@@ -1,3 +1,4 @@
+import { validateSketch } from '../js/validate.js';
 import { PLANTILLAS, dimensionarPlantilla } from './plantillas.js';
 export { PLANTILLAS };
 
@@ -30,6 +31,7 @@ function campo(nombre, clave, valor, numerico = false, extra = '') {
 export function abrirCroquis(contenedor, { datos = null, soloLectura = false } = {}) {
   if (!(contenedor instanceof Element)) throw new TypeError('Falta el contenedor del croquis.');
   let estado = copiar(datos ?? PLANTILLAS[0].datos);
+  validateSketch(estado);
   if (estado?.version !== 1 || !estado.origen || !Array.isArray(estado.elementos)) throw new TypeError('Formato de croquis incompatible (se espera version: 1).');
   let seleccionado = null, herramienta = 'seleccionar', destruido = false;
   let anchoVista = 328, altoVista = 336, camara = { x: 0, y: 0, escala: 25 };
@@ -138,7 +140,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false } =
     const x = p.x, y = p.y, w = (e.ancho || 0) * escala, h = (e.largo || 0) * escala;
     const f = informe ? 17 : 12, sw = informe ? 2 : 1.7, r = informe ? 13 : 10;
     const linea = (x1, y1, x2, y2, extra = '') => `<path d="M${x1} ${y1}L${x2} ${y2}" ${extra}/>`;
-    const texto = (tx, ty, valor, extra = '') => `<text data-rotulo="true" x="${tx}" y="${ty}" font-size="${f}" fill="currentColor" stroke="none" ${extra}>${escapar(valor)}</text>`;
+    const texto = (tx, ty, valor, extra = '') => `<text data-rotulo="true" x="${tx}" y="${ty}" font-size="${f}" fill="currentColor" stroke="${extra.includes('paint-order')?'#fff':'none'}" ${extra}>${escapar(valor)}</text>`;
     const rotuloCaja = () => {
       if (e.tipo === 'recinto') return texto(x + w / 2, y + f + 9, e.rotulo, 'text-anchor="middle"');
       if (w < 55 && h > w * 1.8) return texto(x + w / 2, y + h / 2, e.rotulo, `text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 ${x + w / 2} ${y + h / 2})"`);
@@ -162,7 +164,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false } =
       if (e.tipo === 'cota') {
         const d = Math.hypot(w, h) || 1, nx = -h / d * 7, ny = w / d * 7;
         contenido += linea(x - nx, y - ny, x + nx, y + ny) + linea(x + w - nx, y + h - ny, x + w + nx, y + h + ny);
-        contenido += texto(x + w / 2, y + h / 2 - 10, e.valor === '' || e.valor == null ? metros(Math.hypot(e.ancho, e.largo)) : typeof e.valor === 'number' ? metros(e.valor) : `${e.valor} m`, 'text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:5"');
+        contenido += texto(x + w / 2, y + h / 2 - 10, e.valor === '' || e.valor == null ? metros(Math.hypot(e.ancho, e.largo)) : typeof e.valor === 'number' ? metros(e.valor) : `${e.valor} m`, 'text-anchor="middle" paint-order="stroke" stroke-width="5"');
       }
     } else if (e.tipo === 'puerta') {
       contenido = `<path d="M${x} ${y}h${w}" stroke="#fff" stroke-width="8"/>` + linea(x, y, x, y - w) + `<path d="M${x} ${y - w}A${w} ${w} 0 0 1 ${x + w} ${y}" stroke-dasharray="4 3"/>`;
@@ -183,7 +185,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false } =
     const angulo = GIRABLES.includes(e.tipo) ? (e.angulo || 0) : 0;
     let hit = informe || CAJAS.includes(e.tipo) ? '' : `<rect x="${x - 24}" y="${y - 24}" width="48" height="48" stroke="none" fill="transparent"/>`;
     if (!informe && (LINEAS.includes(e.tipo) || ['puerta', 'ventana'].includes(e.tipo))) hit += linea(x, y, x + w, y + h, 'stroke="transparent" stroke-width="44"');
-    return `<g data-elemento="${escapar(e.id)}" color="${color}" stroke="currentColor" stroke-width="${sw}" fill="none" stroke-linejoin="round" transform="rotate(${angulo} ${x} ${y})">${hit}${contenido}</g>`;
+    return `<g data-elemento="${escapar(e.id)}" color="${color}" stroke="currentColor" stroke-width="${sw}" fill="none" stroke-linejoin="round" transform="rotate(${Number(angulo)} ${x} ${y})">${hit}${contenido}</g>`;
   }
   function dibujarOrigen(proy, informe = false) {
     const p = proy(estado.origen.x, estado.origen.y), f = informe ? 17 : 12;
@@ -393,7 +395,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false } =
     // incluyen el vuelo de una puerta ni un rótulo que sobresale del recinto.
     const medida = document.createElementNS(NS, 'svg');
     medida.setAttribute('aria-hidden', 'true');
-    medida.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden;pointer-events:none';
+    medida.classList.add('cq-medida');
     medida.innerHTML = `<g font-family="Manrope, Arial, sans-serif">${plano}</g>`;
     raiz.append(medida);
     const caja = medida.firstElementChild.getBBox(); medida.remove();
@@ -438,6 +440,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false } =
         const img = new Image();
         await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('No se ha podido dibujar el SVG.')); img.src = url; });
         const canvas = document.createElement('canvas'); canvas.width = Math.round(ancho); canvas.height = Math.round(ancho * img.naturalHeight / img.naturalWidth);
+        if (canvas.height > 16384 || canvas.width * canvas.height > 100000000) throw new RangeError('Croquis demasiado grande para exportar como imagen.');
         const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Canvas no disponible.');
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         return await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('No se ha podido generar el PNG.')), 'image/png'));

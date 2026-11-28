@@ -3,10 +3,37 @@ import {zip,unzip} from './zip.js';
 import {SCHEMA} from './config.js';
 import {uid} from './model.js';
 import {generatePDF,pdfName} from './pdf.js';
+import {parseJSON,validateVisit,validateSettings,validateAssets,identifier} from './validate.js';
+import {imageInfo,imageBitmap,signatureBlob} from './media.js';
 function refs(v){return new Set([...v.photos.map(p=>p.mediaId),...v.sketches.map(s=>s.previewId)].filter(Boolean))}
-export async function visitPackage(v){const ids=refs(v),media=(await all('media')).filter(m=>m.owner===v.id||ids.has(m.id)),files={};const assets=[];for(const m of media){const path=`${m.kind==='croquis'?'croquis':m.kind==='pdf'?'ediciones':'fotos'}/${m.id}.${m.blob.type==='application/pdf'?'pdf':m.blob.type==='image/png'?'png':'jpg'}`;files[path]=m.blob;assets.push({id:m.id,path,type:m.blob.type,kind:m.kind})}for(const s of v.sketches)files[`croquis/${s.id}.json`]=JSON.stringify(s.datos);files[pdfName(v)]=await generatePDF(v);files['datos.json']=JSON.stringify({schema:SCHEMA,visit:v,assets},null,2);return zip(files)}
-function parse(bytes){const text=new TextDecoder().decode(bytes);return JSON.parse(text,(key,value)=>{if(['__proto__','prototype','constructor'].includes(key))throw Error('Clave no admitida');return value})}
-function validate(v){if(!v||v.schema!==SCHEMA||!v.general||!Array.isArray(v.trials)||!Array.isArray(v.photos)||!Array.isArray(v.sketches)||!v.id||!Array.isArray(v.history))throw Error('Formato de visita incompatible');}
-export async function importVisit(blob){const files=await unzip(blob);if(!files['datos.json'])throw Error('Falta datos.json');const payload=parse(files['datos.json']);if(payload.schema!==SCHEMA)throw Error('Versión de esquema no admitida');const v=payload.visit;validate(v);const originalId=v.id;const collision=await get('visitas',v.id);if(collision)v.id=uid();const assetMap={},entries=[];for(const a of payload.assets||[]){if(!files[a.path])throw Error('Falta el archivo '+a.path);const id=uid();assetMap[a.id]=id;entries.push({store:'media',data:{id,owner:v.id,kind:a.kind,blob:new Blob([files[a.path]],{type:a.type})}})}for(const p of v.photos){if(!assetMap[p.mediaId])throw Error('Foto ausente del paquete');p.mediaId=assetMap[p.mediaId]}for(const s of v.sketches)if(s.previewId){if(!assetMap[s.previewId])throw Error('Vista previa ausente');s.previewId=assetMap[s.previewId]}if(v.lastPDF)v.lastPDF=assetMap[v.lastPDF.id]?{...v.lastPDF,id:assetMap[v.lastPDF.id]}:null;v.importedFrom=originalId;entries.push({store:'visitas',data:v});await atomic(entries);return v;}
-export async function backup(settings){const visits=await all('visitas'),media=await all('media'),assets=[],files={};for(const m of media){const path=`media/${m.id}`;files[path]=m.blob;assets.push({id:m.id,owner:m.owner,kind:m.kind,type:m.blob.type,path})}files['copia.json']=JSON.stringify({schema:SCHEMA,settings,visits,assets});return zip(files)}
-export async function restore(blob){const files=await unzip(blob);if(!files['copia.json'])throw Error('Falta copia.json');const p=parse(files['copia.json']);if(p.schema!==SCHEMA||!p.settings||!Array.isArray(p.visits)||!Array.isArray(p.assets))throw Error('Copia incompatible');const mediaMap={},visitMap={},entries=[];for(const v of p.visits){validate(v);visitMap[v.id]=await get('visitas',v.id)?uid():v.id}for(const a of p.assets){if(!files[a.path])throw Error('Archivo ausente: '+a.path);const id=uid();mediaMap[a.id]=id;entries.push({store:'media',data:{id,owner:visitMap[a.owner]||a.owner,kind:a.kind,blob:new Blob([files[a.path]],{type:a.type})}})}for(const v of p.visits){v.id=visitMap[v.id];if(v.lastPDF)v.lastPDF=mediaMap[v.lastPDF.id]?{...v.lastPDF,id:mediaMap[v.lastPDF.id]}:null;for(const f of v.photos){if(!mediaMap[f.mediaId])throw Error('Foto ausente');f.mediaId=mediaMap[f.mediaId]}for(const s of v.sketches)if(s.previewId)s.previewId=mediaMap[s.previewId];entries.push({store:'visitas',data:v})}p.settings.id='config';entries.push({store:'ajustes',data:p.settings});await atomic(entries);return p.settings}
+export async function visitPackage(v){const ids=refs(v),media=(await all('media')).filter(m=>m.owner===v.id||ids.has(m.id)),files=Object.create(null);const assets=[];for(const m of media){const path=`${m.kind==='croquis'?'croquis':m.kind==='pdf'?'ediciones':'fotos'}/${identifier(m.id)}.${m.blob.type==='application/pdf'?'pdf':m.blob.type==='image/png'?'png':'jpg'}`;files[path]=m.blob;assets.push({id:m.id,path,type:m.blob.type,kind:m.kind})}for(const s of v.sketches)files[`croquis/${identifier(s.id)}.json`]=JSON.stringify(s.datos);files[pdfName(v)]=await generatePDF(v);files['datos.json']=JSON.stringify({schema:SCHEMA,visit:v,assets},null,2);return zip(files)}
+async function checkMedia(assets,files){
+ for(const a of assets){const bytes=files[a.path];if(a.kind==='pdf'){if(bytes.length<5||new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-')throw Error('PDF incompatible');continue}
+  const blob=new Blob([bytes],{type:a.type});if((await imageInfo(blob)).type!==a.type)throw Error('El MIME no coincide con la imagen');const bitmap=await imageBitmap(blob);bitmap.close();
+ }
+}
+async function checkVisit(v,assets){
+ validateVisit(v);const byId=new Map(assets.map(a=>[a.id,a]));
+ for(const p of v.photos)if(byId.get(p.mediaId)?.kind!=='photo')throw Error('Foto ausente del paquete');
+ for(const s of v.sketches)if(s.previewId&&byId.get(s.previewId)?.kind!=='croquis')throw Error('Vista previa ausente');
+ if(v.lastPDF&&byId.get(v.lastPDF.id)?.kind!=='pdf')throw Error('PDF ausente');
+ for(const s of Object.values(v.signatures))if(s){const blob=signatureBlob(s.data);if((await imageInfo(blob)).type!=='image/png')throw Error('Firma incompatible');const bitmap=await imageBitmap(blob);bitmap.close()}
+}
+function remap(v,map){for(const p of v.photos)p.mediaId=map[p.mediaId];for(const s of v.sketches)if(s.previewId)s.previewId=map[s.previewId];if(v.lastPDF)v.lastPDF={...v.lastPDF,id:map[v.lastPDF.id]}}
+export async function importVisit(blob){
+ const files=await unzip(blob);if(!files['datos.json'])throw Error('Falta datos.json');const payload=parseJSON(files['datos.json']);if(payload?.schema!==SCHEMA)throw Error('Versión de esquema no admitida');
+ validateAssets(payload.assets,files);const v=payload.visit;await checkVisit(v,payload.assets);await checkMedia(payload.assets,files);
+ const originalId=v.id;if(await get('visitas',v.id))v.id=uid();const map=Object.create(null),entries=[];
+ for(const a of payload.assets){const id=uid();map[a.id]=id;entries.push({store:'media',data:{id,owner:v.id,kind:a.kind,blob:new Blob([files[a.path]],{type:a.type})}})}
+ remap(v,map);v.importedFrom=originalId;entries.push({store:'visitas',data:v});await atomic(entries);return v;
+}
+export async function backup(settings){const visits=await all('visitas'),media=await all('media'),assets=[],files=Object.create(null);for(const m of media){const path=`media/${identifier(m.id)}`;files[path]=m.blob;assets.push({id:m.id,owner:m.owner,kind:m.kind,type:m.blob.type,path})}files['copia.json']=JSON.stringify({schema:SCHEMA,settings,visits,assets});return zip(files)}
+export async function restore(blob){
+ const files=await unzip(blob);if(!files['copia.json'])throw Error('Falta copia.json');const p=parseJSON(files['copia.json']);if(p?.schema!==SCHEMA||!Array.isArray(p.visits)||p.visits.length>10000)throw Error('Copia incompatible');
+ validateSettings(p.settings);validateAssets(p.assets,files,true);const owners=new Set();for(const v of p.visits){await checkVisit(v,p.assets.filter(a=>a.owner===v.id));if(owners.has(v.id))throw Error('Visita duplicada');owners.add(v.id)}
+ if(p.assets.some(a=>!owners.has(a.owner)))throw Error('Propietario de archivo ausente');await checkMedia(p.assets,files);
+ const mediaMap=Object.create(null),visitMap=Object.create(null),entries=[];for(const v of p.visits)visitMap[v.id]=await get('visitas',v.id)?uid():v.id;
+ for(const a of p.assets){const id=uid();mediaMap[a.id]=id;entries.push({store:'media',data:{id,owner:visitMap[a.owner],kind:a.kind,blob:new Blob([files[a.path]],{type:a.type})}})}
+ for(const v of p.visits){v.id=visitMap[v.id];remap(v,mediaMap);entries.push({store:'visitas',data:v})}
+ p.settings.id='config';entries.push({store:'ajustes',data:p.settings});await atomic(entries);return p.settings;
+}
