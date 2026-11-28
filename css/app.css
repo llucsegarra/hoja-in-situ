@@ -1,0 +1,48 @@
+/* Extensiones de producto: todos los valores visuales proceden del sistema. */
+:root{--app-width:800px;--signature-canvas-height:160px}
+body{padding-bottom:env(safe-area-inset-bottom)}
+#app{max-width:var(--app-width);margin:auto;min-height:100dvh}
+.sticky-head{position:sticky;top:0;background:var(--surface);z-index:10;border-bottom:var(--line) solid var(--outline-variant)}
+.save-state{border-top:0;align-items:center;min-height:var(--sp-32)}
+.screen-content{padding:var(--sp-16);gap:var(--sp-16)}
+.appbar .ttl{font-size:var(--title-l);overflow-wrap:anywhere}
+.section{display:flex;flex-direction:column;gap:var(--sp-12)}
+.section>h2,summary{font-size:var(--body-l);font-weight:700}
+details.card{padding:0}details.card>summary{padding:var(--sp-16);min-height:var(--target-min);cursor:pointer}details.card>.section{padding:0 var(--sp-16) var(--sp-16)}
+.field-box{min-height:var(--sp-64)}
+.field input,.field select{min-height:var(--target-min)}
+.field textarea{min-height:var(--sp-80)}
+fieldset{margin:0;padding:0;border:0;min-width:0}legend{font-size:var(--body-m);color:var(--on-surface-variant);padding:0}
+.check{align-items:flex-start}.check>span{padding-top:var(--sp-12);overflow-wrap:anywhere}
+.actions{display:flex;gap:var(--sp-8);flex-wrap:wrap}.actions>.btn{flex:1}
+.bottom-nav{position:sticky;bottom:0;z-index:9}
+.trial-link{flex:1;text-decoration:none;min-height:var(--sp-64);display:flex;align-items:center;gap:var(--sp-12)}
+.trial-controls{display:flex;flex-wrap:wrap;gap:var(--sp-4)}
+.trial-card{border-bottom:var(--line) solid var(--outline-variant);padding-block:var(--sp-8)}
+.signature-canvas{width:100%;height:var(--signature-canvas-height);display:block;touch-action:none;border:var(--line) dashed var(--outline);border-radius:var(--shape-large);background:var(--surface-container-low)}
+.photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-12)}
+.photo-grid img{width:100%;height:var(--sp-96);object-fit:contain;background:var(--surface-container-low);border-radius:var(--shape-small)}
+.photo-grid .card{padding:var(--sp-8)}
+.photo-button{padding:0;width:100%;border:0;background:transparent;min-height:var(--target-min)}
+.file-picker{position:relative;overflow:hidden}.file-picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+dialog{max-height:90dvh;overflow:auto}dialog::backdrop{background:var(--scrim)}
+#viewer img{max-width:100%;max-height:70dvh;object-fit:contain;display:block;margin-top:var(--sp-16)}
+.record-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-8)}
+.record-inputs>.field:last-child{grid-column:1/-1}
+.timer{flex-wrap:wrap}.timer>.timer-time{flex-basis:100%}.timer>.btn{flex:1;padding-inline:var(--sp-8)}
+.notice{overflow-wrap:anywhere}.notice a{min-height:var(--target-min);display:inline-flex;align-items:center}
+.history-entry{overflow-wrap:anywhere}.history-entry pre{white-space:pre-wrap;font:inherit;word-break:break-word}
+.empty{padding:var(--sp-24) var(--sp-8);color:var(--on-surface-variant)}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-8)}
+.toolbar h2{font-size:var(--title-m)}
+.reference-table{overflow:auto}.reference-table table{border-collapse:collapse;min-width:100%;font-size:var(--body-s)}.reference-table td,.reference-table th{border:var(--line) solid var(--outline-variant);padding:var(--sp-8);text-align:left}
+.navigation-bar{flex-wrap:wrap}.navigation-bar .nav-item{min-width:var(--sp-80)}
+.toast{bottom:var(--sp-24);max-width:calc(100vw - var(--sp-32));width:max-content}
+.form-grid{display:grid;grid-template-columns:1fr;gap:var(--sp-12)}
+.sketch-preview{width:100%;height:auto;max-height:var(--sketch-height);object-fit:contain}
+.version-bar{padding:var(--sp-8) var(--sp-16);border-top:var(--line) solid var(--outline-variant)}
+.section-heading{flex-wrap:wrap}
+@media(min-width:600px){.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid>fieldset,.form-grid>.wide{grid-column:1/-1}.photo-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.checks{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-8);border:0;padding:0;margin:0;min-width:0}.checks legend{grid-column:1/-1;padding:0}.checks .check.wide{grid-column:1/-1}
+body[data-inner='1'] .bottom-nav{display:none}body[data-inner='1']:not([data-title='Visita']):not([data-title='Cierre de la visita']) .version-bar{display:none}

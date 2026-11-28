@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Croquis · prueba Labacustic</title><link rel="stylesheet" href="../../design-system/styles.css"><link rel="stylesheet" href="croquis.css"></head>
+<body><main class="cq-demo"><header class="row between"><h1 class="t-title">Croquis</h1><span class="status">Prueba · pendiente de revisar</span></header><div id="editor"></div>
+<div class="row wrap"><button type="button" id="exportar" class="btn btn-filled grow">Ver PNG</button><button type="button" id="lectura" class="btn btn-outlined">Solo lectura</button><button type="button" id="tablet" class="btn btn-tonal">Vista tablet</button></div>
+<p class="caption" id="resultado" role="status">Módulo independiente · sin envío de datos</p><img id="png" class="cq-exportado" alt="Vista previa del croquis exportado con leyenda" hidden><a id="descargar" class="btn btn-outlined" download="croquis.png" hidden>Descargar PNG</a></main>
+<script type="module">
+import { abrirCroquis, PLANTILLAS } from './croquis.js';
+const contenedor = document.querySelector('#editor');
+window.PLANTILLAS = PLANTILLAS;
+window.abrirCroquis = abrirCroquis;
+window.editor = abrirCroquis(contenedor);
+let lectura = false, url;
+document.querySelector('#exportar').addEventListener('click', async () => {
+  const boton = document.querySelector('#exportar'); boton.disabled = true;
+  try {
+    const blob = await window.editor.exportarPNG();
+    if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+    const img = document.querySelector('#png'); img.src = url; img.hidden = false;
+    const link = document.querySelector('#descargar'); link.href = url; link.hidden = false;
+    document.querySelector('#resultado').textContent = `PNG · ${Math.round(blob.size / 1024)} KB · fondo blanco y leyenda`;
+  } catch (error) { document.querySelector('#resultado').textContent = error.message; }
+  finally { boton.disabled = false; }
+});
+document.querySelector('#lectura').addEventListener('click', () => {
+  const datos = window.editor.obtenerDatos(); window.editor.destruir(); lectura = !lectura;
+  window.editor = abrirCroquis(contenedor, { datos, soloLectura: lectura });
+  document.querySelector('#lectura').textContent = lectura ? 'Volver a editar' : 'Solo lectura';
+});
+document.querySelector('#tablet').addEventListener('click', () => document.querySelector('main').classList.toggle('cq-tablet'));
+</script></body></html>
