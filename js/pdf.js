@@ -55,9 +55,9 @@ export async function buildPDF(v){
   doc.setFont('helvetica','normal');doc.setFontSize(8);const wrapped=labels.map(t=>doc.splitTextToSize(t,87));const labelH=Math.max(...wrapped.map(x=>x.length))*3.6;
   room(43+labelH+6);const top=y;let h=0;
   for(const [j,item]of items.entries())h=Math.max(h,await image(item.blob,'',87,42,left+j*94,top));
-  y=top+h+4;for(const [j,label]of wrapped.entries())doc.text(label,left+j*94,y);y+=labelH+4;
+  y=top+h+4;doc.setFont('helvetica','normal');doc.setFontSize(8);for(const [j,label]of wrapped.entries())doc.text(label,left+j*94,y);y+=labelH+4;
  }}
- for(const s of v.sketches){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,s.nombre||'Croquis',width,120)}
+ for(const s of v.sketches){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,s.nombre||'Croquis',width,185)}
  block('Declaración responsable',C.DECLARATION,v.declaration);
  if(v.declaration.horario&&v.activity.horario)line('Horario de la actividad: '+v.activity.horario);
  for(const [key,label]of [['titular','Firma del titular'],['tecnico','Firma del técnico']]){const s=v.signatures[key];if(s){await image(signatureBlob(s.data),label,70,23);line([s.who,s.at?dateES(s.at.slice(0,10)):null].filter(Boolean).join(' · '),8)}}
