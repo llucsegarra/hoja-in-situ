@@ -1,4 +1,4 @@
-const CACHE='labacustic-0.1.0-20261128-8';
+const CACHE='labacustic-0.2.0-20261201-1';
 const ROOT=new URL('./',self.location.href);
 const ASSETS=['./','index.html','css/styles.css','css/app.css','assets/Manrope-Regular.ttf','assets/Manrope-Medium.ttf','assets/Manrope-Bold.ttf','js/app.js','js/config.js','js/equipos.js','js/db.js','js/model.js','js/media.js','js/pdf.js','js/zip.js','js/package.js','js/validate.js','vendor/jspdf.umd.min.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([...ASSETS,'croquis/croquis.js','croquis/plantillas.js','croquis/croquis.css'].map(p=>new URL(p,ROOT).href));})()));

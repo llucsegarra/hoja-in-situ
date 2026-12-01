@@ -46,3 +46,21 @@ dialog{max-height:90dvh;overflow:auto}dialog::backdrop{background:var(--scrim)}
 
 .checks{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-8);border:0;padding:0;margin:0;min-width:0}.checks legend{grid-column:1/-1;padding:0}.checks .check.wide{grid-column:1/-1}
 body[data-inner='1'] .bottom-nav{display:none}body[data-inner='1']:not([data-title='Visita']):not([data-title='Cierre de la visita']) .version-bar{display:none}
+/* Adaptaciones 0.2: cabecera en el flujo, bloques grandes y chips táctiles. */
+.page-head{border-bottom:var(--line) solid var(--outline-variant);background:var(--surface)}
+.page-head .save-state{margin:0;padding:var(--sp-4) var(--sp-16);font-size:var(--body-s)}
+.screen-content{display:flex}
+.block-list{display:flex;flex-direction:column}
+.block-link{display:flex;align-items:center;gap:var(--sp-8);min-height:var(--sp-64);border-bottom:var(--line) solid var(--outline-variant);text-decoration:none;color:var(--on-surface);font-size:16px}
+.block-link>span:first-child{flex:1;font-weight:700}
+.block-state{font-size:12px;white-space:nowrap;color:var(--on-surface-variant)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--sp-8)}
+.chips .btn{min-height:48px;white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:100%;font-size:16px}
+.chip-field legend{margin-bottom:var(--sp-8)}
+#equipment-summary{margin:0;line-height:1.6;overflow-wrap:anywhere}
+.new-visit{min-height:56px;font-size:18px}
+.field input,.field textarea,.field select{font-size:16px}
+.field-box{min-height:56px}
+.trial-add>.btn{flex-basis:calc(50% - 8px);flex-grow:1}
+.section,.card,.form-grid,.field,.grow{min-width:0}
+.record-inputs{grid-template-columns:1fr}

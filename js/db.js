@@ -1,5 +1,5 @@
 const opened=new Promise((resolve,reject)=>{
- const req=indexedDB.open('labacustic-in-situ',1);
+ const req=indexedDB.open('labacustic-in-situ-2',1);
  req.onupgradeneeded=()=>{for(const name of ['visitas','media','ajustes'])req.result.createObjectStore(name,{keyPath:'id'});};
  req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)};
  req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Cierra las otras pestañas de la hoja in situ y vuelve a abrirla.'));

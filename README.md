@@ -1,26 +1,17 @@
-# Hoja in situ
+﻿# Hoja in situ
 
-Aplicación web para recoger en el móvil o la tablet los datos de una visita de medida acústica y generar un documento para la oficina. Versión 0.1.0, en pruebas.
+Versión 0.2.0. Recoge los datos de una visita acústica y genera un documento para la oficina. No decide procedimientos, validez ni conformidad. Los avisos nunca impiden generar o compartir.
 
-La app solo recoge datos. No interpreta procedimientos ni resultados y no bloquea el envío: recuerda lo que falta y deja seguir.
+1. En Ajustes, indica el técnico, sus equipos, la referencia del calibrador y el tiempo habitual. Las fuentes típicas se pueden editar por actividad.
+2. Crea una visita con referencia, fecha y hora. Completa los bloques que necesites, añade ensayos, fotos, croquis y firmas.
+3. En Cierre, revisa los avisos y genera, comparte o descarga el PDF y el paquete ZIP.
 
-## Qué hace
+Funciona sin conexión después de la primera carga. Guarda automáticamente en este dispositivo. Ajustes permite descargar y restaurar copias completas; el menú secundario de Inicio permite importar visitas y abrir la papelera.
 
-- Guarda cada cambio en el propio dispositivo y funciona sin conexión una vez abierta.
-- Fotos por apartados, croquis con plantillas y firma en pantalla.
-- Genera un PDF y un paquete ZIP con los datos, las fotos y el croquis para compartirlos.
-- Copia de seguridad y restauración desde Ajustes.
+El esquema 2 usa una base de datos independiente. Las visitas de la versión anterior no aparecen ni se migran. Conserva sus copias con aquella versión. No hay cuentas ni peticiones a servicios externos.
 
-## Instalar en Android
+Para instalar en Android, abre la app en Chrome y elige «Añadir a pantalla de inicio». Compartir depende de la compatibilidad del dispositivo. También puedes descargar los archivos.
 
-Abrir la dirección de la app en Chrome, tocar el menú y elegir «Añadir a pantalla de inicio» o «Instalar aplicación». A partir de ahí se abre como cualquier otra app.
+`?demo=1` crea una visita de ejemplo. `js/config.js` reúne los campos y el objeto `OPCIONES`; sus seis opciones controlan las pantallas y el PDF. Los datos de opciones inactivas se conservan y se validan al importar, pero no se muestran ni imprimen mientras estén desactivadas. El recuento `fieldCount()` cuenta definiciones, sin multiplicar fuentes, medidas, recintos ni posiciones. Los textos legales de la declaración se conservan íntegros.
 
-## Datos
-
-Todo se queda en el dispositivo. No hay cuentas, analítica ni llamadas a servicios externos. Si se borran los datos del navegador se pierden las visitas, así que conviene exportar la copia de seguridad de vez en cuando.
-
-Añadir `?demo=1` a la dirección crea una visita inventada para probar.
-
-## Código
-
-HTML, CSS y módulos de JavaScript, sin compilación. `js/config.js` reúne los campos y las opciones; `croquis/` es el editor de croquis; `vendor/` contiene jsPDF con su licencia. La tipografía Manrope va incluida con la suya.
+Pruebas locales: `node _tools/probar-app.mjs` y `node _tools/croquis/probar.mjs`, desde la carpeta de trabajo. Capturas móviles y resultados en `_tools/`.

@@ -1,45 +1,68 @@
 import * as C from './config.js';
-import {trialNames,isNoise,localDate,photoSection} from './model.js';
+import {trialNames,isNoise,localDate,dateES,equipmentFor,present,review} from './model.js';
 import {get} from './db.js';
 import {pdfImage,signatureBlob} from './media.js';
 export function safeName(s){return String(s||'sin_codigo').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,80)}
-export function pdfName(v){return `${safeName(v.general.codigo)}_hoja_in_situ_${localDate()}_ed${safeName(v.edition)}.pdf`}
+export function pdfName(v){return safeName(v.general.codigo)+'_hoja_in_situ_'+localDate()+'_ed'+safeName(v.edition)+'.pdf'}
 const latin=s=>String(s??'').replace(/≤/g,'<=').replace(/≥/g,'>=').replace(/[–—]/g,'-').replace(/²/g,'2').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/[^\x09\x0a\x0d\x20-\xff]/g,'');
-function display(field,value){if(field.tipo==='check')return value?'[X]':'[ ]';if(field.tipo==='checks')return(field.opciones||[]).map(o=>`${Array.isArray(value)&&value.includes(o)?'[X]':'[ ]'} ${o}`).join('  ');return value??''}
-export async function generatePDF(v){
+const value=(f,x)=>f.tipo==='date'?dateES(x):Array.isArray(x)?x.join(', '):String(x??'');
+export async function buildPDF(v){
  const PDF=globalThis.jspdf?.jsPDF;if(!PDF)throw Error('No se ha cargado jsPDF');
- const doc=new PDF({unit:'mm',format:'a4',compress:true});doc.setProperties({title:`${v.general.codigo||''} Hoja in situ`,author:'Labacustic',creator:`Labacustic ${C.VERSION}`});
- let y=27;const left=14,right=196,width=182,bottom=276;const generated=new Date().toLocaleString('es-ES');
- const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(latin('Labacustic · Hoja in situ'),left,14);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(latin(v.general.codigo||''),right,14,{align:'right'});doc.line(left,19,right,19);y=27};
- header();const page=()=>{doc.addPage();header()};const room=h=>{if(y+h>bottom)page()};
- const line=(s='',size=9,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);for(const part of doc.splitTextToSize(latin(s),width)){room(5);doc.text(part,left,y);y+=4.6}y+=1};
- const title=s=>{room(14);y+=3;line(s,12,true);doc.line(left,y-1,right,y-1);y+=3};
- const fields=(list,obj={})=>{for(const f of list)line(`${f.etiqueta}: ${display(f,obj?.[f.id])}`)};
- const table=(headers,rows,widths)=>{
-  const wrap=(row,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8);return widths.map((w,i)=>doc.splitTextToSize(latin(row[i]??''),w-3))};
-  const head=wrap(headers,true),headHeight=Math.max(7,...head.map(c=>c.length*4+3));
-  const draw=(cells,height,bold)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8);let x=left;cells.forEach((c,i)=>{doc.rect(x,y,widths[i],height);if(c.length)doc.text(c,x+1.5,y+4);x+=widths[i]});y+=height};
-  const newTablePage=()=>{page();draw(head,headHeight,true)};
-  if(y+headHeight+7>bottom)page();draw(head,headHeight,true);
-  for(const row of rows.length?rows:[headers.map(()=> '')]){const cells=wrap(row,false),count=Math.max(1,...cells.map(c=>c.length));const fullHeight=Math.max(7,count*4+3);if(fullHeight<=bottom-27-headHeight&&y+fullHeight>bottom)newTablePage();let offset=0;while(offset<count){let available=Math.floor((bottom-y-3)/4);if(available<1){newTablePage();available=Math.floor((bottom-y-3)/4)}const take=Math.min(count-offset,available),height=Math.max(7,take*4+3);draw(cells.map(c=>c.slice(offset,offset+take)),height,false);offset+=take;if(offset<count)newTablePage();}}
-  y+=4;
+ const doc=new PDF({unit:'mm',format:'a4',compress:true});doc.setProperties({title:(v.general.codigo||'')+' · Hoja in situ',author:'Labacustic',creator:'Hoja in situ '+C.VERSION});
+ const left=13,width=184,bottom=277;let y=24;
+ const header=()=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Hoja in situ',left,13);doc.setFontSize(10);doc.text(latin(v.general.codigo||'Sin código'),197,13,{align:'right'});doc.line(left,18,197,18);y=24};
+ const page=()=>{doc.addPage();header()};const room=h=>{if(y+h>bottom)page()};header();
+ const line=(s,size=8.5,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);const lines=doc.splitTextToSize(latin(s),width);for(const l of lines){room(4);doc.text(l,left,y);y+=3.8}y+=.8};
+ const title=s=>{room(15);y+=2;line(s,10,true);y+=1};
+ const has=(list,obj={})=>list.some(f=>present(obj?.[f.id]));
+ const fields=(list,obj={},compact=true)=>{
+  const items=list.filter(f=>present(obj?.[f.id]));
+  if(compact){const short=items.filter(f=>!['textarea','check'].includes(f.tipo));if(short.length)line(short.map(f=>f.etiqueta+': '+value(f,obj[f.id])).join('   ·   '));}
+  for(const f of items)if(!compact||['textarea','check'].includes(f.tipo))line(f.tipo==='check'?f.etiqueta:f.etiqueta+': '+value(f,obj[f.id]));
  };
- const imageBlob=async(blob,label,maxH=90)=>{if(!blob){line(label+':');return}const url=await pdfImage(blob);const p=doc.getImageProperties(url);const w=Math.min(width,p.width/p.height*maxH),h=w*p.height/p.width;room(h+14);line(label,9,true);doc.addImage(url,p.fileType,left,y,w,h);y+=h+5};
- title('Datos generales');fields(C.GENERAL,v.general);
- title('Equipos');for(const [key,label] of C.EQUIPMENT){const e=v.equipment[key]||{},codes=[...new Set([e.value,...(e.additional||[])].filter(Boolean))];line(`${label}: ${codes.join(', ')}${codes.length?' ('+(e.confirmed?'confirmado':'propuesto')+')':''}`)}fields(C.COVERAGE,v.coverage);
- title('Verificación / calibración');fields(C.VERIFY,v.verification);const a=Number(String(v.verification.antes).replace(',','.')),b=Number(String(v.verification.despues).replace(',','.'));line('Diferencia nivel antes - nivel después (dB): '+(v.verification.antes!==undefined&&v.verification.antes!==''&&v.verification.despues!==undefined&&v.verification.despues!==''&&Number.isFinite(a)&&Number.isFinite(b)?(a-b).toFixed(2).replace('.',','):''));
- title('Condiciones meteorológicas');fields(C.METEO,v.meteo);table(['Magnitud','Rango / valor esperado de la ficha'],[['Temperatura (ºC)','AMB: -10<T<45 / ACUS: -10>T<45'],['Humedad relativa (%)','<85'],['Velocidad viento (m/s)','<3']],[70,112]);
- title('Plan de muestreo · AMB_MUESTREO · 1');fields(C.PLAN_AMB,v.planAmb);line('* Si no se puede justificar mediante documento oficial ir a punto 4');
- title('Caracterización espacial · AMB_MUESTREO · 3');line(C.CRITERIA);table(C.PLAN_ROWS.map(f=>f.etiqueta),v.planRows.map(r=>C.PLAN_ROWS.map(f=>r[f.id]||'')),[21,55,46,60]);table(C.PRE_ROWS.map(f=>f.etiqueta),v.premuestreo.map(r=>C.PRE_ROWS.map(f=>r[f.id]||'')),[60,60,62]);
- for(const [name,config,key,rows] of [['Muestreo locales · FIT-13-01',C.PLAN_LOCAL,'planLocal','localRows'],['Muestreo edificación · FIT-13-02',C.PLAN_BUILDING,'planBuilding','buildingRows']]){title(name);fields(config,v[key]);line('La selección de las muestras es en base de la instrucción técnica IT-ACUS-13.');if(key==='planBuilding'){line('#El valor dependerá del Ld es de: (tabla impresa en la ficha, sin cálculo automático)');table(['Ld dBA','Residencial y sanitario · Dormitorios','Residencial y sanitario · Estancias','Cultural, docente, administrativo y religioso · Estancias','Cultural, docente, administrativo y religioso · Aulas'],C.LD_TABLE,[32,36,36,39,39]);}table(C.ELEMENT_ROWS.map(f=>f.etiqueta),v[rows].map(r=>C.ELEMENT_ROWS.map(f=>r[f.id]||'')),[26,36,30,30,30,30]);}
- title('Fuentes de ruido · AMB_MUESTREO · 2');if(!v.sources.length){fields(C.SOURCE,{});table(C.PHASE.map(f=>f.etiqueta),[],[20,82,40,40]);}for(const [i,s] of v.sources.entries()){line(`Fuente ${i+1}`,10,true);fields(C.SOURCE,s.fields);table(C.PHASE.map(f=>f.etiqueta),s.phases.map(p=>C.PHASE.map(f=>p[f.id]||'')),[20,82,40,40]);}
- const names=trialNames(v);for(const t of v.trials){page();title(`${names[t.id]} · ${C.TYPES[t.type]} · ${isNoise(t)?'AMB_FICHA':'ACUS_FICHA FIT-23-02'}`);if(isNoise(t)){fields(C.NOISE,t.fields);title('Medidas realizadas');table(['Tipo medición','Tiempo muestra','Nº registro / archivo','X','Y','Z'],t.measures.map(r=>[(r.tipo||[]).join(', '),r.tiempo||'',r.registro||'',r.x||'',r.y||'',r.z||'']),[49,31,42,20,20,20]);for(const [i,m] of (t.measures.length?t.measures:[{}]).entries()){line(`Medida ${i+1}`,10,true);fields(C.MEASURE.filter(f=>!['tipo','tiempo','registro','x','y','z'].includes(f.id)),m)}title('Desviaciones · Causas y justificación · Valores');for(const d of C.DEVIATIONS){fields(C.DEVIATION_FIELDS.filter(f=>f.id===d.id||f.id.startsWith(d.id+'Causas')||f.id.startsWith(d.id+'Valores')||f.id===d.id+'Opciones'),t.deviations)}fields(C.DEVIATION_FREE,t.deviations)}else{fields(C.ISOLATION,t.fields);title('Emisor');fields(C.ROOM,t.emisor);title('Receptor');fields(C.ROOM,t.receptor);for(const [group,rows]of Object.entries(t.records)){title(`Procedimiento Por Defecto · ${group}`);table([group,'X','Y','Z','Registro'],rows.map(r=>[r.nombre,r.x,r.y,r.z,r.registro]),[42,30,30,30,50]);}}}
- if(v.sketches.length)room(160);title('Croquis · Esquema de la actividad / edificación y puntos elegidos');if(!v.sketches.length)line('');for(const s of v.sketches){const m=s.previewId?await get('media',s.previewId):null;await imageBlob(m?.blob,s.nombre||'Croquis',135)}
- if(v.photos.length)room(112);title('Fotos');if(!v.photos.length)line('');for(let i=0;i<v.photos.length;i+=2){const pair=v.photos.slice(i,i+2);room(100);const top=y;let max=0;for(const [j,p]of pair.entries()){const m=await get('media',p.mediaId);if(!m)continue;const url=await pdfImage(m.blob),prop=doc.getImageProperties(url);const w=Math.min(87,prop.width/prop.height*67),h=w*prop.height/prop.width,x=left+j*94;doc.addImage(url,prop.fileType,x,top,w,h);max=Math.max(max,h)}y=top+max+4;table([`Foto ${i+1}`,pair[1]?`Foto ${i+2}`:''],[[...pair.map(p=>`${photoSection(v,p)} · ${p.caption||''}`)]],[91,91]);}
- page();title('Declaración responsable · AMB_MUESTREO · 4');fields(C.DECLARATION,v.declaration);title('Horario de la actividad');fields(C.SCHEDULE,v.schedule);await imageBlob(v.signatures.titular?signatureBlob(v.signatures.titular.data):null,'Firma del titular',45);line('Fecha y hora: '+(v.signatures.titular?.at?new Date(v.signatures.titular.at).toLocaleString('es-ES'):''));
- title('Firma del técnico');await imageBlob(v.signatures.tecnico?signatureBlob(v.signatures.tecnico.data):null,'Firma',45);line('Técnico: '+(v.signatures.tecnico?.who||v.general.tecnico||''));line('Fecha y hora: '+(v.signatures.tecnico?.at?new Date(v.signatures.tecnico.at).toLocaleString('es-ES'):''));
- title('Envíos / descargas');for(const d of v.deliveries)line(`${new Date(d.at).toLocaleString('es-ES')} · ${d.channel} · Edición ${d.edition}`);
- title('Anexo · Historial de cambios');if(!v.history.length)line('');for(const h of v.history){line(`${new Date(h.at).toLocaleString('es-ES')} · ${h.who||''} · ${h.path}`,9,true);line('Antes: '+JSON.stringify(h.before??''));line('Después: '+JSON.stringify(h.after??''));line('Motivo: '+h.reason)}
- const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.line(left,282,right,282);doc.text(latin(`Página ${i} de ${pages} · Edición ${v.edition} · App ${C.VERSION} · Compilación ${C.BUILD}`),left,287);doc.text(latin('Generado '+generated),left,291)}
- return doc.output('blob');
+ const block=(name,list,obj)=>{if(has(list,obj)){title(name);fields(list,obj)}};
+ const image=async(blob,label,maxW=87,maxH=42,x=left,top=null)=>{
+  if(!blob)return 0;const url=await pdfImage(blob),p=doc.getImageProperties(url),scale=Math.min(maxW/p.width,maxH/p.height),w=p.width*scale,h=p.height*scale;
+  if(top===null){room(h+10);line(label,8,true);doc.addImage(url,p.fileType,x,y,w,h);y+=h+3}else doc.addImage(url,p.fileType,x,top,w,h);
+  return h;
+ };
+ block('Visita',[...C.GENERAL,{id:'tecnico',etiqueta:'Técnico'}],v.general);
+ const equipment=equipmentFor(v).filter(([id])=>v.equipment[id]?.value);if(equipment.length){title('Equipos');line(equipment.map(([id,label])=>label+': '+v.equipment[id].value).join('   ·   '))}
+ if(C.OPCIONES.cobertura)block('Cobertura',C.COVERAGE,v.coverage);
+ block('Verificación',C.VERIFY,v.verification);block('Meteorología',C.METEO,v.meteo);block('Actividad y receptor',C.ACTIVITY,v.activity);
+ if(v.sources.some(s=>has(C.sourceFields(),s.fields))){title('Fuentes de ruido');for(const s of v.sources)fields(C.sourceFields().filter(f=>f.id!=='motivo'||s.fields.noEvaluada),s.fields)}
+ if(C.OPCIONES.premuestreo&&v.premuestreo.some(r=>has(C.PRE_ROWS,r))){title('Premuestreo');for(const r of v.premuestreo)fields(C.PRE_ROWS,r)}
+ if(C.OPCIONES.edificacion)block('Muestreo de edificación',C.BUILDING,v.building);
+ const names=trialNames(v);
+ for(const t of v.trials){
+  const list=isNoise(t)?C.noiseFields(t.type):C.ISOLATION;
+  if(!has(list,t.fields)&&!t.measures.some(m=>has(C.MEASURE,m))&&!has(C.ROOM,t.emisor)&&!has(C.ROOM,t.receptor)&&!Object.values(t.records).flat().some(r=>r.registro)&&!has(C.deviationFields(),t.deviations))continue;
+  title(names[t.id]+' · '+C.TYPES[t.type]);
+  const data={...t.fields};if(isNoise(t))data.fuentes=(data.fuentes||[]).map(id=>v.sources.find(s=>s.id===id)?.fields.nombre).filter(Boolean);
+  fields(list,data);
+  if(isNoise(t)){for(const [i,m]of t.measures.entries())if(has(C.MEASURE,m)){line('Medida '+(i+1),8.5,true);fields(C.MEASURE,m)}}
+  else{
+   if(has(C.ROOM,t.emisor)){line('Emisor',8.5,true);fields(C.ROOM,t.emisor)}
+   if(has(C.ROOM,t.receptor)){line('Receptor',8.5,true);fields(C.ROOM,t.receptor)}
+   for(const [group,rows]of Object.entries(t.records)){const filled=rows.filter(r=>r.registro);if(filled.length)line(group+': '+filled.map(r=>r.nombre+' = '+r.registro).join('   ·   '))}
+  }
+  block('Desviaciones · '+names[t.id],C.deviationFields(),t.deviations);
+ }
+ if(v.photos.length){title('Fotos');for(let i=0;i<v.photos.length;i+=2){
+  const pair=v.photos.slice(i,i+2),items=[];for(const p of pair){const m=await get('media',p.mediaId);if(m)items.push({p,blob:m.blob})}
+  if(!items.length)continue;
+  const labels=items.map(({p})=>latin([p.category,p.caption].filter(Boolean).join(' · ')));
+  doc.setFont('helvetica','normal');doc.setFontSize(8);const wrapped=labels.map(t=>doc.splitTextToSize(t,87));const labelH=Math.max(...wrapped.map(x=>x.length))*3.6;
+  room(43+labelH+6);const top=y;let h=0;
+  for(const [j,item]of items.entries())h=Math.max(h,await image(item.blob,'',87,42,left+j*94,top));
+  y=top+h+4;for(const [j,label]of wrapped.entries())doc.text(label,left+j*94,y);y+=labelH+4;
+ }}
+ for(const s of v.sketches){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,s.nombre||'Croquis',width,120)}
+ block('Declaración responsable',C.DECLARATION,v.declaration);
+ if(v.declaration.horario&&v.activity.horario)line('Horario de la actividad: '+v.activity.horario);
+ for(const [key,label]of [['titular','Firma del titular'],['tecnico','Firma del técnico']]){const s=v.signatures[key];if(s){await image(signatureBlob(s.data),label,70,23);line([s.who,s.at?dateES(s.at.slice(0,10)):null].filter(Boolean).join(' · '),8)}}
+ const missing=review(v).missing;if(missing.length){title('Avisos · datos pendientes');for(const item of missing)line('Pendiente: '+item,8)}
+ const pages=doc.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.line(left,282,197,282);doc.text('Página '+i+' de '+pages+' · Edición '+v.edition+' · App '+C.VERSION+' · '+dateES(localDate()),left,287)}
+ return doc;
 }
+export async function generatePDF(v){return (await buildPDF(v)).output('blob')}
