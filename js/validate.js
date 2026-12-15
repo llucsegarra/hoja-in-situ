@@ -25,9 +25,9 @@ export function validateSketch(v){
  object(v);if(v.version!==1)error();object(v.origen);array(v.elementos);unique(v.elementos);
  const number=(n,required=false)=>{if(n===undefined&&!required)return;if(typeof n!=='number'||!Number.isFinite(n)||Math.abs(n)>1e7)error()};
  number(v.origen.x,true);number(v.origen.y,true);optional(v.origen.nombre,'string');
- const boxes=['recinto','zona','suelo'],lines=['pared','particion','cota'];
- const types=[...boxes,...lines,'puerta','ventana','fuente','microfono','altavoz','martillos','norte','viento','texto'];
- for(const e of v.elementos){object(e);if(!types.includes(e.tipo))error();number(e.x,true);number(e.y,true);for(const k of ['ancho','largo','angulo','z'])number(e[k],(k==='ancho'&&(boxes.includes(e.tipo)||lines.includes(e.tipo)||['puerta','ventana'].includes(e.tipo)))||(k==='largo'&&(boxes.includes(e.tipo)||lines.includes(e.tipo))));for(const k of ['rotulo','descripcion'])optional(e[k],'string');if(e.valor!==undefined&&typeof e.valor!=='string')number(e.valor);}
+ const boxes=['recinto','zona','suelo','circulo'],lines=['pared','particion','cota'];
+ const types=[...boxes,...lines,'puerta','ventana','fuente','microfono','altavoz','martillos','norte','viento','texto','poligono'];
+ for(const e of v.elementos){object(e);if(!types.includes(e.tipo))error();number(e.x,true);number(e.y,true);if(e.tipo==='poligono'){array(e.puntos);if(e.puntos.length<3||e.puntos.length>60)error();for(const p of e.puntos){object(p);number(p.x,true);number(p.y,true)}}for(const k of ['ancho','largo','angulo','z'])number(e[k],(k==='ancho'&&(boxes.includes(e.tipo)||lines.includes(e.tipo)||['puerta','ventana'].includes(e.tipo)))||(k==='largo'&&(boxes.includes(e.tipo)||lines.includes(e.tipo))));for(const k of ['rotulo','descripcion'])optional(e[k],'string');if(e.valor!==undefined&&typeof e.valor!=='string')number(e.valor);}
 }
 // Se comprueban también los campos opcionales inactivos: se conservan al cambiar OPCIONES.
 export function validateVisit(v){

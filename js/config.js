@@ -1,5 +1,5 @@
 // Campos de recogida; las opciones no establecen criterios de validez.
-export const VERSION='0.2.0', BUILD='2026-12-01', SCHEMA=2;
+export const VERSION='0.2.1', BUILD='2026-12-15', SCHEMA=2;
 export const OPCIONES={desviaciones:'lista',fuenteNoEvaluada:true,datosExterior:'soloE',premuestreo:false,cobertura:false,edificacion:false};
 const f=(id,etiqueta,tipo='text',opciones)=>({id,etiqueta,tipo,opciones});
 const text=rows=>rows.map(([id,label,type])=>f(id,label,type));
