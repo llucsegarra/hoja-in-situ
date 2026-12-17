@@ -1,11 +1,11 @@
 // Campos de recogida; las opciones no establecen criterios de validez.
-export const VERSION='0.2.1', BUILD='2026-12-15', SCHEMA=2;
+export const VERSION='0.3.0', BUILD='2026-12-17', SCHEMA=2;
 export const OPCIONES={desviaciones:'lista',fuenteNoEvaluada:true,datosExterior:'soloE',premuestreo:false,cobertura:false,edificacion:false};
 const f=(id,etiqueta,tipo='text',opciones)=>({id,etiqueta,tipo,opciones});
 const text=rows=>rows.map(([id,label,type])=>f(id,label,type));
 export const TYPES={V:'Ruido interior',E:'Ruido exterior',F:'Forjado',M:'Medianera',FA:'Fachada',I:'Impacto'};
 export const GENERAL=text([['codigo','Código de referencia'],['fecha','Fecha','date'],['hora','Hora','time']]);
-export const EQUIPMENT=[['sonometro','Sonómetro','SN',['SN-2','SN-1','SN-8']],['microfono','Micrófono','MIC',['MIC-9','MIC-2','MIC-12']],['preamplificador','Preamplificador','PRE',['PRE-7','PRE-2','PRE-1']],['calibrador','Calibrador','CAL',['CAL-3','CAL-2']],['estacion','Estación meteorológica','MTO',['MTO-06','MTO-07','MTO-01','MTO-6','MTO-1','MTO-7']],['fuente','Fuente','F',['FTO-6','FTO-7','FTO-1','FTO-3']],['impacto','Máquina de impactos','IMP',['IMP-1']]];
+export const EQUIPMENT=[['sonometro','Sonómetro','SN',['SN-2','SN-1','SN-8','SN-3']],['microfono','Micrófono','MIC',['MIC-9','MIC-2','MIC-12','MIC-6']],['preamplificador','Preamplificador','PRE',['PRE-7','PRE-2','PRE-1','PRE-5']],['calibrador','Calibrador','CAL',['CAL-3','CAL-2','CAL-5']],['estacion','Estación meteorológica','MTO',['MTO-06','MTO-07','MTO-01','MTO-6','MTO-1','MTO-7']],['fuente','Fuente omnidireccional','FTO',['FTO-6','FTO-7','FTO-1','FTO-3']],['directiva','Fuente directiva','FTE',['FTE-3','FTE-4','FTE-7']],['impacto','Máquina de impactos','IMP',['IMP-1']]];
 export const COVERAGE=[f('cobertura','Cobertura (m)','checks',['2m','3m','4m','5m','6m','7m','8m']),f('planta','Fuente (cobertura)','checks',['planta baja,<5m','planta baja,>5m','planta 1,<5m','planta 1,>5m'])];
 export const VERIFY=text([['referencia','Referencia del calibrador','decimal'],['antes','Nivel antes','decimal'],['registroAntes','Registro antes','numeric'],['despues','Nivel después','decimal'],['registroDespues','Registro después','numeric']]);
 export const METEO=text([['temperatura','Temperatura (°C)','decimal'],['humedad','Humedad (%)','decimal'],['viento','Velocidad del viento (m/s)','decimal'],['direccion','Dirección del viento (°)','decimal']]);

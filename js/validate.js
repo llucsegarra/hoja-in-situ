@@ -34,14 +34,14 @@ export function validateVisit(v){
  object(v);if(v.schema!==C.SCHEMA)error();identifier(v.id);
  for(const [key,list]of [['general',[...C.GENERAL,{id:'tecnico'}]],['coverage',C.COVERAGE],['verification',C.VERIFY],['meteo',C.METEO],['activity',C.ACTIVITY],['building',C.BUILDING],['declaration',C.DECLARATION]])fields(v[key],list);
  rows(v.premuestreo,C.PRE_ROWS);
- object(v.equipment);for(const [id]of C.EQUIPMENT){const e=object(v.equipment[id]);optional(e.value,'string')}
+ object(v.equipment);for(const [id]of C.EQUIPMENT){if(v.equipment[id]===undefined)continue;const e=object(v.equipment[id]);optional(e.value,'string')}
  if(!['en curso','pendiente','enviada'].includes(v.status))error();optional(v.deleted,'boolean');optional(v.sharePackage,'boolean');
  for(const k of ['edition','revision'])if(!Number.isSafeInteger(v[k])||v[k]<(k==='edition'?1:0))error();
  for(const key of ['trials','sources','photos','sketches']){array(v[key]);unique(v[key])}
  for(const t of v.trials){if(!Object.hasOwn(C.TYPES,t.type))error();const noise=['V','E'].includes(t.type);fields(t.fields,noise?[...C.NOISE,...C.EXTERIOR]:C.ISOLATION);fields(t.emisor,C.ROOM);fields(t.receptor,C.ROOM);rows(t.measures,C.MEASURE);fields(t.deviations,[...C.DEVIATION_FIELDS,...C.DEVIATION_FREE]);object(t.records);for(const [group,rs]of Object.entries(t.records)){if(!Object.hasOwn(C.RECORD_GROUPS,group))error();rows(rs,[...C.RECORD,{id:'nombre'}])}if(!noise&&Object.keys(C.RECORD_GROUPS).some(g=>!Array.isArray(t.records[g])))error()}
  for(const s of v.sources)fields(s.fields,[...C.SOURCE,...C.SOURCE_OPTIONAL]);
  for(const p of v.photos){identifier(p.mediaId);for(const k of ['category','link','caption','at'])optional(p[k],'string')}
- for(const s of v.sketches){optional(s.nombre,'string');if(s.previewId)identifier(s.previewId);if(s.trialId)identifier(s.trialId);if(s.datos!==null&&s.datos!==undefined)validateSketch(s.datos)}
+ for(const s of v.sketches){optional(s.nombre,'string');if(s.previewId)identifier(s.previewId);if(s.trialId)identifier(s.trialId);if(s.baseId)identifier(s.baseId);if(s.datos!==null&&s.datos!==undefined)validateSketch(s.datos)}
  object(v.signatures);for(const [key,s]of Object.entries(v.signatures)){if(!['titular','tecnico'].includes(key))error();if(s!==null){object(s);string(s.data);optional(s.at,'string');optional(s.who,'string')}}
  array(v.history).forEach(h=>{object(h);for(const k of ['path','who','at','reason'])optional(h[k],'string')});array(v.deliveries).forEach(d=>{object(d);for(const k of ['channel','at','who'])optional(d[k],'string');if(!Number.isSafeInteger(d.edition))error()});
  for(const k of ['createdAt','updatedAt'])string(v[k]);if(v.lastPDF){object(v.lastPDF);identifier(v.lastPDF.id)}

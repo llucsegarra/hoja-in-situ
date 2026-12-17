@@ -1,5 +1,5 @@
 import * as C from './config.js';
-import {trialNames,isNoise,localDate,dateES,equipmentFor,present,review} from './model.js';
+import {trialNames,isNoise,localDate,dateES,equipmentFor,present,review,sketchName,baseSketches,trialSketches} from './model.js';
 import {get} from './db.js';
 import {pdfImage,signatureBlob} from './media.js';
 export function safeName(s){return String(s||'sin_codigo').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,80)}
@@ -57,7 +57,7 @@ export async function buildPDF(v){
   for(const [j,item]of items.entries())h=Math.max(h,await image(item.blob,'',87,42,left+j*94,top));
   y=top+h+4;doc.setFont('helvetica','normal');doc.setFontSize(8);for(const [j,label]of wrapped.entries())doc.text(label,left+j*94,y);y+=labelH+4;
  }}
- for(const s of v.sketches){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,s.nombre||'Croquis',width,185)}
+ const ordered=[...baseSketches(v),...v.trials.flatMap(t=>trialSketches(v,t.id))];for(const s of [...ordered,...v.sketches.filter(s=>!ordered.includes(s))]){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,sketchName(v,s),width,185)}
  block('Declaración responsable',C.DECLARATION,v.declaration);
  if(v.declaration.horario&&v.activity.horario)line('Horario de la actividad: '+v.activity.horario);
  for(const [key,label]of [['titular','Firma del titular'],['tecnico','Firma del técnico']]){const s=v.signatures[key];if(s){await image(signatureBlob(s.data),label,70,23);line([s.who,s.at?dateES(s.at.slice(0,10)):null].filter(Boolean).join(' · '),8)}}

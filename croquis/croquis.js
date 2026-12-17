@@ -54,7 +54,6 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   let seleccionado = null, herramienta = vacio() && !soloLectura ? 'dibujar' : 'seleccionar', destruido = false;
   let anchoVista = 0, altoVista = 0, camara = { x: 0, y: 0, escala: 25 };
   let historial = [], futuro = [], gesto = null, pinza = null, multiples = false, hoja = null, abridor = null, relojAviso = 0;
-  let serial = 0;
   const idRejilla = `cq-rejilla-${++instancia}`;
   let rejillaLectura = !!estado.rejilla;
   const oyentes = new Set(), punteros = new Map(), abort = new AbortController();
@@ -297,7 +296,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   function nuevo(tipo, p) {
     const prefijo = prefijos[tipo]; let rotulo = INICIALES[tipo] ?? NOMBRES[tipo];
     if (prefijo) { let n = 1; while (estado.elementos.some(e => e.rotulo === prefijo + n)) n++; rotulo = prefijo + n; }
-    let id; do { id = `e-${++serial}`; } while (estado.elementos.some(e => e.id === id));
+    // Al azar: la base y los croquis de ensayo se combinan por identificador y no pueden coincidir.
+    let id; do { id = `e-${crypto.randomUUID().slice(0, 8)}`; } while (estado.elementos.some(e => e.id === id));
     const e = { id, tipo, x: iman(p.x), y: iman(p.y), rotulo };
     if (CAJAS.includes(tipo)) Object.assign(e, { ancho: tipo === 'recinto' ? 4 : 2, largo: tipo === 'recinto' ? 3 : 1.5 });
     if (LINEAS.includes(tipo)) Object.assign(e, { ancho: 2, largo: 0 });

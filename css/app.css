@@ -67,6 +67,12 @@ body[data-inner='1'] .bottom-nav{display:none}body[data-inner='1']:not([data-tit
 .solo-lector{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 /* Editor de croquis a pantalla completa: la página de debajo no se desplaza. */
 body[data-editor='1']{overflow:hidden;overscroll-behavior:none}
+/* Croquis base y croquis de cada ensayo. */
+.section>.group-title{margin:0;font-size:20px;line-height:1.4}
+.section>.group-title:not(:first-child){margin-top:var(--sp-16)}
+.editor-info{min-width:0;padding:var(--sp-4) var(--sp-8);border-radius:var(--shape-small);background:var(--surface)}
+.editor-name{margin:0;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor-info .editor-save{padding:0}
 body[data-editor='1'] .toast{bottom:calc(72px + env(safe-area-inset-bottom))}
 .editor-save{margin:0;padding:var(--sp-4) var(--sp-8);min-width:0;border-radius:var(--shape-small);background:var(--surface);font-size:12px;line-height:1.3;color:var(--on-surface-variant);text-wrap:balance}
 @media(max-width:345px){.cq-editor .cq-superior{gap:var(--sp-4)}.editor-save{padding-inline:0}}

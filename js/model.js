@@ -13,10 +13,26 @@ export const createSource=nombre=>({id:uid(),fields:{nombre:nombre||'',regimen:'
 export function trialNames(v){const counts={};return Object.fromEntries(v.trials.map(t=>[t.id,t.type+(counts[t.type]=(counts[t.type]||0)+1)]))}
 export const isNoise=t=>['V','E'].includes(t.type);
 export const hasIsolation=v=>v.trials.some(t=>!isNoise(t));
-export const equipmentFor=v=>C.EQUIPMENT.filter(([id])=>!['fuente','impacto'].includes(id)||hasIsolation(v));
+export const equipmentFor=v=>C.EQUIPMENT.filter(([id])=>!['fuente','directiva','impacto'].includes(id)||hasIsolation(v));
+// Las visitas anteriores a la 0.3.0 no tienen todos los equipos: se leen como vacíos. Con una de las dos fuentes basta.
+export const equipmentValue=(v,id)=>v.equipment[id]?.value||'';
+export const equipmentMissing=v=>equipmentFor(v).filter(([id])=>!equipmentValue(v,id)&&!(id==='fuente'&&equipmentValue(v,'directiva'))&&!(id==='directiva'&&equipmentValue(v,'fuente')));
 export const at=(obj,path)=>path.split('.').reduce((o,k)=>o?.[k],obj);
 export function setAt(object,path,value){const keys=path.split('.');if(keys.some(k=>['__proto__','constructor','prototype'].includes(k)))throw Error('Campo no admitido');const last=keys.pop();let o=object;for(let i=0;i<keys.length;i++)o=o[keys[i]]??=(/^\d+$/.test(keys[i+1])?[]:{});o[last]=value;}
 export const present=x=>x!==undefined&&x!==null&&x!==''&&x!==false&&(!Array.isArray(x)||x.length>0);
+// Croquis: los que no llevan ensayo son la base; los de ensayo nacen como copia de una base.
+export const baseSketches=v=>v.sketches.filter(s=>!s.trialId);
+export const trialSketches=(v,id)=>v.sketches.filter(s=>s.trialId===id);
+export function sketchName(v,s){if(!s.trialId)return s.nombre||'Croquis base';const t=v.trials.find(t=>t.id===s.trialId);return t?'Croquis '+trialNames(v)[t.id]+' · '+C.TYPES[t.type]:'Croquis de un ensayo quitado'}
+export const createTrialSketch=(base,trialId)=>({id:uid(),nombre:'Croquis de ensayo',trialId,baseId:base.id,datos:structuredClone(base.datos),previewId:null});
+// Lleva al croquis del ensayo lo que cambia en la base, sin tocar lo añadido, movido o quitado en ese ensayo.
+export function mergeSketch(before,after,own){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),map=d=>new Map(d.elementos.map(e=>[e.id,e])),was=map(before),is=map(after),mine=map(own),elementos=[];
+ for(const e of after.elementos){const old=was.get(e.id),copy=mine.get(e.id);if(copy)elementos.push(old&&same(copy,old)?structuredClone(e):copy);else if(!old)elementos.push(structuredClone(e))}
+ for(const e of own.elementos)if(!is.has(e.id)&&!same(e,was.get(e.id)))elementos.push(e);
+ const rest={};for(const k of new Set([...Object.keys(after),...Object.keys(own)])){if(k==='elementos')continue;const value=same(own[k],before[k])?after[k]:own[k];if(value!==undefined)rest[k]=structuredClone(value)}
+ return{...rest,elementos};
+}
 export const paper=(v,category)=>v.photos.some(p=>p.category===category);
 export function declarationSources(v){return C.OPCIONES.fuenteNoEvaluada?v.sources.filter(s=>s.fields.noEvaluada).map(s=>s.fields.nombre).filter(Boolean).join(', '):''}
 export function review(v){const missing=[];const need=(ok,label)=>{if(!ok)missing.push(label)};
@@ -29,7 +45,7 @@ export function review(v){const missing=[];const need=(ok,label)=>{if(!ok)missin
 }
 export const photoSection=(v,p)=>p.category;
 export function blockStates(v){const state=(values,done)=>done?'hecho':values.some(present)?'a medias':'vacío';return{
- equipos:state(Object.values(v.verification),['antes','despues','registroAntes','registroDespues'].every(k=>present(v.verification[k]))&&equipmentFor(v).every(([k])=>v.equipment[k].value)),
+ equipos:state(Object.values(v.verification),['antes','despues','registroAntes','registroDespues'].every(k=>present(v.verification[k]))&&!equipmentMissing(v).length),
  meteo:state(Object.values(v.meteo),C.METEO.every(f=>present(v.meteo[f.id]))),
  actividad:state([v.activity.actividad,v.activity.vivienda,...v.sources.map(s=>s.fields.nombre)],v.activity.actividad&&v.activity.vivienda&&v.activity.estancia&&v.sources.length&&v.sources.every(s=>s.fields.nombre&&s.fields.regimen)),
  ensayos:state(v.trials.map(t=>t.id),v.trials.length&&v.trials.every(t=>{const r=isNoise(t)?t.measures:Object.values(t.records).flat();return r.length&&r.every(x=>x.registro)})),
