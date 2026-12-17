@@ -1,4 +1,5 @@
 import * as C from './config.js';
+import {sinConfirmar} from '../croquis/posiciones.js';
 export const uid=()=>crypto.randomUUID();
 export const now=()=>new Date().toISOString();
 export const localDate=()=>new Date().toLocaleDateString('sv-SE');
@@ -27,11 +28,10 @@ export function sketchName(v,s){if(!s.trialId)return s.nombre||'Croquis base';co
 export const createTrialSketch=(base,trialId)=>({id:uid(),nombre:'Croquis de ensayo',trialId,baseId:base.id,datos:structuredClone(base.datos),previewId:null});
 // Lleva al croquis del ensayo lo que cambia en la base, sin tocar lo añadido, movido o quitado en ese ensayo.
 export function mergeSketch(before,after,own){
- const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),map=d=>new Map(d.elementos.map(e=>[e.id,e])),was=map(before),is=map(after),mine=map(own),elementos=[];
- for(const e of after.elementos){const old=was.get(e.id),copy=mine.get(e.id);if(copy)elementos.push(old&&same(copy,old)?structuredClone(e):copy);else if(!old)elementos.push(structuredClone(e))}
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),combine=(a,b,c)=>{const r={};for(const k of new Set([...Object.keys(b),...Object.keys(c)])){const value=same(c[k],a[k])?b[k]:c[k];if(value!==undefined)r[k]=structuredClone(value)}return r},map=d=>new Map(d.elementos.map(e=>[e.id,e])),was=map(before),is=map(after),mine=map(own),elementos=[];
+ for(const e of after.elementos){const old=was.get(e.id),copy=mine.get(e.id);if(copy)elementos.push(old?combine(old,e,copy):copy);else if(!old)elementos.push(structuredClone(e))}
  for(const e of own.elementos)if(!is.has(e.id)&&!same(e,was.get(e.id)))elementos.push(e);
- const rest={};for(const k of new Set([...Object.keys(after),...Object.keys(own)])){if(k==='elementos')continue;const value=same(own[k],before[k])?after[k]:own[k];if(value!==undefined)rest[k]=structuredClone(value)}
- return{...rest,elementos};
+ const {elementos:_,...rest}=combine(before,after,own);return{...rest,elementos};
 }
 export const paper=(v,category)=>v.photos.some(p=>p.category===category);
 export function declarationSources(v){return C.OPCIONES.fuenteNoEvaluada?v.sources.filter(s=>s.fields.noEvaluada).map(s=>s.fields.nombre).filter(Boolean).join(', '):''}
@@ -41,6 +41,7 @@ export function review(v){const missing=[];const need=(ok,label)=>{if(!ok)missin
  need(C.METEO.every(f=>present(v.meteo[f.id])),'Completa la meteorología');
  const names=trialNames(v);for(const t of v.trials){const rows=isNoise(t)?t.measures:Object.values(t.records).flat();const absent=rows.filter(r=>!r.registro).length;need(rows.length&&!absent,names[t.id]+': '+(absent||'sin')+' números de registro pendientes')}
  need(paper(v,'Fachada'),'Foto de fachada');need(v.sketches.some(s=>s.previewId)||paper(v,'Croquis en papel'),'Croquis o foto del croquis');
+ for(const s of v.sketches){const n=s.trialId?sinConfirmar(s.datos):0;need(!n,sketchName(v,s).split(' · ')[0]+': '+n+(n===1?' posición sin confirmar':' posiciones sin confirmar'))}
  need(paper(v,'Declaración firmada')||(v.declaration.nombre&&v.declaration.apellidos&&v.declaration.dni&&v.signatures.titular),'Declaración responsable o foto firmada');need(v.signatures.tecnico,'Firma del técnico');return{missing};
 }
 export const photoSection=(v,p)=>p.category;

@@ -1,6 +1,7 @@
 import { validateSketch } from '../js/validate.js';
 import { PLANTILLAS, dimensionarPlantilla } from './plantillas.js';
 import { reconocer } from './formas.js';
+import { DISTANCIAS, POSICIONES, contorno, esRecinto, papeles, proponer, recintoDe, referencia, reparto, sinConfirmar, tablaPosiciones } from './posiciones.js';
 export { PLANTILLAS };
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -44,8 +45,9 @@ function campo(nombre, clave, valor, numerico = false, extra = '') {
 /**
  * Monta una instancia independiente. No modifica datos recibidos ni realiza E/S.
  * Con `completo` ocupa toda la pantalla; la app pone sus botones en `huecos`.
+ * `ensayo` ({ tipo, emisor, receptor }) permite marcar recintos y proponer posiciones.
  */
-export function abrirCroquis(contenedor, { datos = null, soloLectura = false, completo = false } = {}) {
+export function abrirCroquis(contenedor, { datos = null, soloLectura = false, completo = false, ensayo = null } = {}) {
   if (!(contenedor instanceof Element)) throw new TypeError('Falta el contenedor del croquis.');
   let estado = copiar(datos ?? PLANTILLAS[0].datos);
   validateSketch(estado);
@@ -54,6 +56,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   let seleccionado = null, herramienta = vacio() && !soloLectura ? 'dibujar' : 'seleccionar', destruido = false;
   let anchoVista = 0, altoVista = 0, camara = { x: 0, y: 0, escala: 25 };
   let historial = [], futuro = [], gesto = null, pinza = null, multiples = false, hoja = null, abridor = null, relojAviso = 0;
+  const roles = soloLectura || !ensayo ? [] : papeles(ensayo.tipo);
   const idRejilla = `cq-rejilla-${++instancia}`;
   let rejillaLectura = !!estado.rejilla;
   const oyentes = new Set(), punteros = new Map(), abort = new AbortController();
@@ -89,6 +92,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       <div class="cq-rejilla">${['recinto', 'pared', 'puerta', 'ventana', 'zona', 'circulo', 'altavoz', 'martillos', 'particion', 'suelo', 'texto', 'viento', 'norte'].map(t => `<button type="button" class="btn btn-tonal" data-herramienta="${t}" aria-pressed="false">${CORTOS[t]}</button>`).join('')}</div>
       <h3>Plano</h3>
       <div class="cq-rejilla">
+        <button type="button" class="btn btn-outlined" data-accion="tabla">Tabla XYZ</button>
         <button type="button" class="btn btn-outlined" data-accion="plantillas" aria-expanded="false">Usar plantilla</button>
         <button type="button" class="btn btn-outlined" data-herramienta="origen" aria-pressed="false">Mover origen</button>
         <button type="button" class="btn btn-outlined" data-accion="menos">Alejar</button>
@@ -105,7 +109,9 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       <p class="cq-error caption" role="alert"></p>
       <button type="submit" class="btn btn-filled">Usar plantilla</button>
     </form>
-    <div class="cq-hoja cq-panel" hidden role="region" aria-label="Propiedades del elemento"></div>`;
+    <div class="cq-hoja cq-panel" hidden role="region" aria-label="Propiedades del elemento"></div>
+    <div class="cq-hoja cq-reparto" hidden role="region" aria-label="Colocar posiciones"></div>
+    <div class="cq-hoja cq-tabla" hidden role="region" aria-label="Tabla de posiciones"></div>`;
   contenedor.append(raiz);
   const svg = raiz.querySelector('.cq-svg'), panel = raiz.querySelector('.cq-panel'), indicacion = raiz.querySelector('.cq-indicacion'), contexto = raiz.querySelector('.cq-contexto'), barra = raiz.querySelector('.cq-barra');
   const escuchar = (el, evento, fn, opciones = {}) => el.addEventListener(evento, fn, { ...opciones, signal: abort.signal });
@@ -128,7 +134,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   function abrirHoja(nombre, foco = true) {
     const antes = hoja; hoja = nombre;
     if (nombre && !antes) abridor = document.activeElement;
-    for (const n of ['mas', 'plantillas', 'panel']) raiz.querySelector('.cq-' + n).hidden = n !== nombre;
+    if (nombre === 'reparto') pintarReparto(); if (nombre === 'tabla') pintarTabla();
+    for (const n of ['mas', 'plantillas', 'panel', 'reparto', 'tabla']) raiz.querySelector('.cq-' + n).hidden = n !== nombre;
     raiz.querySelector('[data-accion="herramientas"]').setAttribute('aria-expanded', String(nombre === 'mas'));
     raiz.querySelector('[data-accion="plantillas"]').setAttribute('aria-expanded', String(nombre === 'plantillas'));
     if (nombre && foco) raiz.querySelector(`.cq-${nombre} h2`)?.focus({ preventScroll: true });
@@ -161,8 +168,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     const b = barra.getBoundingClientRect(), vertical = b.height > b.width;
     return { izquierda: 48, derecha: 34 + (vertical ? b.width : 0), arriba: 116, abajo: 28 + (vertical ? 0 : b.height) + contexto.offsetHeight };
   }
-  function ajustar() {
-    const b = vacio() ? { x: 0, y: 0, ancho: 11, largo: 12 } : limites(), m = hueco();
+  function ajustar(zona = null) {
+    const b = zona || (vacio() ? { x: 0, y: 0, ancho: 11, largo: 12 } : limites()), m = hueco();
     const w = Math.max(60, anchoVista - m.izquierda - m.derecha), h = Math.max(60, altoVista - m.arriba - m.abajo);
     const escala = Math.max(.05, Math.min(w / b.ancho, h / b.largo));
     camara = { escala, x: b.x + b.ancho / 2 - (m.izquierda + w / 2 - anchoVista / 2) / escala, y: b.y + b.largo / 2 - (m.arriba + h / 2 - altoVista / 2) / escala };
@@ -303,6 +310,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (LINEAS.includes(tipo)) Object.assign(e, { ancho: 2, largo: 0 });
     if (tipo === 'cota') e.valor = '';
     if (tipo === 'microfono') e.z = 1.5;
+    if (tipo === 'martillos') e.z = 0;
     if (tipo === 'fuente') e.descripcion = 'Fuente de ruido';
     if (GIRABLES.includes(tipo)) e.angulo = 0;
     if (['puerta', 'ventana'].includes(tipo)) e.ancho = 1;
@@ -315,13 +323,18 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   function dibujar(e, proy, escala, informe = false) {
     const p = proy(e.x + estado.origen.x, e.y + estado.origen.y);
     const x = p.x, y = p.y, w = (e.ancho || 0) * escala, h = (e.largo || 0) * escala;
-    const f = informe ? 17 : 12, sw = informe ? 2 : 1.7, r = informe ? 13 : 10;
+    const f = informe ? 17 : 12, sw = informe ? 2 : 1.7, r = informe ? 13 : Math.max(6, Math.min(10, escala * .3));
     const linea = (x1, y1, x2, y2, extra = '') => `<path d="M${x1} ${y1}L${x2} ${y2}" ${extra}/>`;
     const texto = (tx, ty, valor, extra = '') => `<text data-rotulo="true" x="${tx}" y="${ty}" font-size="${f}" fill="currentColor" stroke="${extra.includes('paint-order')?'#fff':'none'}" ${extra}>${escapar(valor)}</text>`;
     // La cota de un recinto se puede tocar para escribir la medida real.
     const cota = (tx, ty, valor, clave, extra) => `<g data-medida="${clave}">${informe ? '' : `<rect x="${tx - 28}" y="${ty - 26}" width="56" height="44" fill="transparent" stroke="none"/>`}${texto(tx, ty, valor, extra)}</g>`;
+    // «Dormitorio · receptor» en una línea, o en dos si el recinto es estrecho.
+    const nombreRecinto = (tx, ty, sitio) => {
+      const todo = [e.rotulo, e.papel].filter(Boolean).join(' · ');
+      return e.papel && e.rotulo && todo.length * f * .55 > sitio ? texto(tx, ty, e.rotulo, 'text-anchor="middle"') + texto(tx, ty + f + 2, e.papel, 'text-anchor="middle"') : texto(tx, ty, todo, 'text-anchor="middle"');
+    };
     const rotuloCaja = () => {
-      if (e.tipo === 'recinto') return texto(x + w / 2, y + f + 9, e.rotulo, 'text-anchor="middle"');
+      if (e.tipo === 'recinto') return nombreRecinto(x + w / 2, y + f + 9, w);
       if (w < 55 && h > w * 1.8) return texto(x + w / 2, y + h / 2, e.rotulo, `text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 ${x + w / 2} ${y + h / 2})"`);
       const capacidad = Math.max(3, Math.floor(Math.abs(w) / (f * .6)));
       const palabras = String(e.rotulo).split(/\s+/), filas = [''];
@@ -331,7 +344,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       }
       return filas.map((fila, i) => texto(x + w / 2, y + h / 2 + (i - (filas.length - 1) / 2) * (f + 2), fila, 'text-anchor="middle" dominant-baseline="middle"')).join('');
     };
-    let contenido = '', color = e.tipo === 'fuente' ? ROJO : '#000000';
+    const pendiente = POSICIONES.includes(e.tipo) && e.propuesta;
+    let contenido = '', color = e.tipo === 'fuente' ? ROJO : pendiente ? '#5E5E5E' : '#000000';
     if (CAJAS.includes(e.tipo)) {
       const forma = e.tipo === 'circulo' ? `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${Math.max(0, w / 2)}" ry="${Math.max(0, h / 2)}"` : `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}"`;
       contenido = `${forma} ${informe ? '' : 'fill="transparent" pointer-events="all"'} ${e.tipo === 'suelo' ? 'stroke-dasharray="7 5"' : ''}/>${rotuloCaja()}`;
@@ -349,7 +363,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       });
       // El rótulo va bajo el lado más alto, que siempre tiene local debajo.
       const lado = v.map((a, i) => [a, v[(i + 1) % n]]).sort((a, b) => (a[0].y + a[1].y) - (b[0].y + b[1].y))[0];
-      contenido += texto((lado[0].x + lado[1].x) / 2, (lado[0].y + lado[1].y) / 2 + f + 9, e.rotulo, 'text-anchor="middle"');
+      contenido += nombreRecinto((lado[0].x + lado[1].x) / 2, (lado[0].y + lado[1].y) / 2 + f + 9, Math.abs(lado[1].x - lado[0].x));
     } else if (LINEAS.includes(e.tipo)) {
       contenido = linea(x, y, x + w, y + h, e.tipo === 'particion' ? 'stroke-width="6"' : '');
       if (e.tipo === 'cota') {
@@ -365,13 +379,18 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       const lado = Math.max(27, String(e.rotulo).length * (f * .65) + 9);
       contenido = `<rect x="${x - lado / 2}" y="${y - 14}" width="${lado}" height="28" fill="#fff"/>` + texto(x, y + 1, e.rotulo, 'text-anchor="middle" dominant-baseline="middle"');
     } else if (['microfono', 'altavoz', 'martillos'].includes(e.tipo)) {
-      contenido = `<circle cx="${x}" cy="${y}" r="${r}" fill="${e.tipo === 'martillos' ? '#000' : '#fff'}"/>`;
+      contenido = `<circle cx="${x}" cy="${y}" r="${r}" fill="${e.tipo === 'martillos' && !pendiente ? '#000' : '#fff'}" ${pendiente ? 'stroke-dasharray="4 3"' : ''}/>`;
       if (e.tipo === 'microfono') contenido += linea(x - r * .7, y - r * .7, x + r * .7, y + r * .7) + linea(x - r * .7, y + r * .7, x + r * .7, y - r * .7);
       contenido += texto(x + r + 6, y + 4, e.rotulo);
     } else if (['norte', 'viento'].includes(e.tipo)) {
       contenido = linea(x, y + 18, x, y - 18) + `<path d="m${x - 6} ${y - 9} 6-9 6 9"/>` + texto(x, y + 36, e.tipo === 'norte' ? 'N' : `${e.rotulo} ${Math.round(e.angulo || 0)}°`, 'text-anchor="middle"');
     } else if (e.tipo === 'texto') {
       contenido = String(e.rotulo).split('\n').map((s, i) => texto(x, y + i * (f + 3), s)).join('');
+    }
+    // Un recinto con papel que no contiene O lleva su propia esquina de referencia.
+    if (e.papel && esRecinto(e)) {
+      const ref = referencia(e);
+      if (ref.nombre !== 'O') { const o = proy(ref.x + estado.origen.x, ref.y + estado.origen.y); contenido += `<circle cx="${o.x}" cy="${o.y}" r="5" fill="#fff"/><path d="M${o.x} ${o.y}h23m-5-4 5 4-5 4M${o.x} ${o.y}v23m-4-5 4 5 4-5"/>` + texto(o.x + 9, o.y - 8, ref.nombre, 'paint-order="stroke" stroke-width="5"'); }
     }
     const angulo = GIRABLES.includes(e.tipo) ? (e.angulo || 0) : 0;
     let hit = informe || CAJAS.includes(e.tipo) || e.tipo === 'poligono' ? '' : `<rect x="${x - 24}" y="${y - 24}" width="48" height="48" stroke="none" fill="transparent"/>`;
@@ -423,10 +442,66 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (!visible) { contexto.textContent = ''; return; }
     const tipos = e && CONVERTIBLES.find(t => t.includes(e.tipo));
     const nombre = !e ? 'Origen' : prefijos[e.tipo] ? `${CORTOS[e.tipo]} ${e.rotulo}` : CORTOS[e.tipo];
-    contexto.innerHTML = `<div class="cq-contexto-fila"><p><strong>${escapar(nombre)}</strong><span>${e ? escapar(medida(e)) : ''}</span></p>
+    const pendiente = e && POSICIONES.includes(e.tipo) && e.propuesta;
+    contexto.innerHTML = `<div class="cq-contexto-fila"><p><strong>${escapar(pendiente ? e.rotulo : nombre)}</strong><span>${pendiente ? 'Sin confirmar' : e ? escapar(medida(e)) : ''}</span></p>
+      ${pendiente ? '<button type="button" class="btn btn-filled" data-accion="confirmar">Confirmar</button>' : ''}
       <button type="button" class="btn btn-tonal" data-accion="editar">${!e ? 'Nombre' : medida(e) ? 'Medidas' : 'Editar'}</button>
       ${e ? `<button type="button" class="icon-btn icon-outlined" data-accion="borrar" aria-label="Borrar ${escapar(nombre)}">${ICONOS.borrar}</button>` : ''}</div>
-      ${tipos ? `<div class="cq-tipos" role="group" aria-label="Cambiar tipo de elemento">${tipos.map(t => `<button type="button" class="btn btn-tonal" data-convertir="${t}" aria-pressed="${t === e.tipo}">${t === 'suelo' ? 'Suelo' : CORTOS[t]}</button>`).join('')}</div>` : ''}`;
+      ${tipos ? `<div class="cq-tipos" role="group" aria-label="Cambiar tipo de elemento">${tipos.map(t => `<button type="button" class="btn btn-tonal" data-convertir="${t}" aria-pressed="${t === e.tipo}">${t === 'suelo' ? 'Suelo' : CORTOS[t]}</button>`).join('')}</div>` : ''}
+      ${e && esRecinto(e) && roles.length ? `<div class="cq-tipos" role="group" aria-label="Papel del recinto en el ensayo">${roles.map(r => `<button type="button" class="btn btn-tonal" data-papel="${r}" aria-pressed="${e.papel === r}">${r === 'emisor' ? 'Emisor' : 'Receptor'}</button>`).join('')}</div>` : ''}`;
+  }
+  /** Marca el recinto y abre la hoja para colocar. Solo hay un emisor y un receptor. */
+  function darPapel(papel) {
+    cambiar(() => { const e = actual(); for (const o of estado.elementos) if (o !== e && o.papel === papel) delete o.papel; e.papel = papel; });
+    abrirHoja('reparto');
+  }
+  const alturaRecinto = papel => { const h = numero(ensayo?.[papel]?.altura ?? ''); return Number.isFinite(h) && h > 0 ? h : null; };
+  const techoMicros = papel => { const h = alturaRecinto(papel); return h === null ? null : redondear(h - (reparto(ensayo.tipo, papel).techo || DISTANCIAS.microPared)); };
+  function pintarReparto() {
+    const hoja = raiz.querySelector('.cq-reparto'), e = actual(), plan = e && reparto(ensayo?.tipo, e.papel);
+    if (!plan) { hoja.textContent = ''; return; }
+    const techo = techoMicros(e.papel), z = techo === null ? 1.5 : Math.max(DISTANCIAS.microPared, Math.min(1.5, techo)), que = [plan.altavoz ? `${plan.altavoz} altavoces` : '', plan.martillos ? `${plan.martillos} posiciones de la máquina` : ''].filter(Boolean).join('');
+    hoja.innerHTML = `${cabecera(`${escapar(e.rotulo || CORTOS[e.tipo])} · ${e.papel}`)}
+      ${plan.micros ? `<div class="${plan.altavoz ? 'g2' : ''}">${campo('Altura micrófonos (m)', 'z-micro', z, true)}${plan.altavoz ? campo('Altura altavoces (m)', 'z-altavoz', '', true) : ''}</div>` : ''}
+      <div class="cq-rejilla">${plan.micros ? [5, 10].map(n => `<button type="button" class="btn btn-filled" data-colocar="${n}">${n} micrófonos</button>`).join('') : `<button type="button" class="btn btn-filled cq-ancho" data-colocar="0">Colocar ${que}</button>`}</div>
+      <p class="caption">${plan.micros && que ? `Pone también ${que}. ` : ''}Salen en discontinuo, sin confirmar. En la visita, mueve cada uno a su sitio real o confírmalo.</p>
+      <p class="cq-error caption" role="alert"></p>
+      <button type="button" class="btn btn-outlined" data-accion="quitar-papel">Ya no es ${e.papel}</button>`;
+  }
+  function colocar(micros) {
+    const hoja = raiz.querySelector('.cq-reparto'), e = actual(), error = hoja.querySelector('.cq-error'), plan = e && reparto(ensayo.tipo, e.papel);
+    if (!plan) return;
+    const leer = clave => { const i = hoja.querySelector(`[data-campo="${clave}"]`); return !i || i.value.trim() === '' ? undefined : numero(i.value); };
+    const z = { microfono: leer('z-micro'), altavoz: leer('z-altavoz'), martillos: 0 };
+    if ([z.microfono, z.altavoz].some(n => n !== undefined && !(n >= 0 && n < 100))) { error.textContent = 'Escribe una altura válida (puedes usar coma decimal).'; return; }
+    const r = proponer(estado.elementos, e, ensayo.tipo, micros), faltan = POSICIONES.filter(t => r.totales[t] < r.pedidos[t]);
+    cambiar(() => {
+      estado.elementos = estado.elementos.filter(o => !r.quitar.includes(o.id));
+      const usados = new Set(estado.elementos.filter(o => recintoDe(estado.elementos, o) === e).map(o => o.rotulo));
+      for (const p of r.poner) {
+        // La numeración empieza de nuevo en cada recinto, como en la hoja de registros.
+        let n = 1; while (usados.has(prefijos[p.tipo] + n)) n++;
+        const rotulo = prefijos[p.tipo] + n, nueva = { ...nuevo(p.tipo, p), x: p.x, y: p.y, rotulo, propuesta: true };
+        delete nueva.z; if (z[p.tipo] !== undefined) nueva.z = z[p.tipo];
+        usados.add(rotulo); estado.elementos.push(nueva);
+      }
+      seleccionado = null;
+    });
+    abrirHoja(null);
+    // Se acerca al recinto: en uno pequeño, con todo el plano a la vista los símbolos se pisan.
+    const pts = contorno(e), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+    ajustar({ x: Math.min(...xs) + estado.origen.x, y: Math.min(...ys) + estado.origen.y, ancho: Math.max(...xs) - Math.min(...xs), largo: Math.max(...ys) - Math.min(...ys) });
+    const nombres = { microfono: 'micrófonos', altavoz: 'altavoces', martillos: 'posiciones de la máquina' }, techo = plan.micros ? techoMicros(e.papel) : null;
+    const suelo = plan.micros && z.microfono !== undefined && z.microfono < DISTANCIAS.microPared - 1e-6;
+    avisar(faltan.length ? `Con esas distancias solo caben ${faltan.map(t => `${r.totales[t]} de ${r.pedidos[t]} ${nombres[t]}`).join(' y ')}` : techo !== null && z.microfono > techo + 1e-6 ? `Colocados, pero a ${metros(z.microfono)} quedan demasiado cerca del techo` : suelo ? `Colocados, pero a ${metros(z.microfono)} quedan demasiado cerca del suelo` : 'Colocados sin confirmar', !!faltan.length);
+  }
+  function confirmar(ids) { cambiar(() => { for (const e of estado.elementos) if (ids.includes(e.id)) delete e.propuesta; }); }
+  function pintarTabla() {
+    const grupos = tablaPosiciones(estado), n = sinConfirmar(estado);
+    raiz.querySelector('.cq-tabla').innerHTML = `${cabecera('Tabla XYZ')}
+      ${grupos.length ? '' : '<p class="caption">Aún no hay micrófonos ni altavoces en este croquis.</p>'}
+      ${grupos.map(g => `<table><caption>${escapar(g.titulo)}<span>Metros desde ${g.ref.nombre}</span></caption><thead><tr><th scope="col">Punto</th><th scope="col">X</th><th scope="col">Y</th><th scope="col">Z</th><th scope="col"><span class="cq-oculto">Estado</span></th></tr></thead><tbody>${g.filas.map(f => `<tr><th scope="row">${escapar(f.rotulo)}</th><td>${f.x}</td><td>${f.y}</td><td>${f.z || '-'}</td><td>${f.confirmada ? 'Confirmado' : soloLectura ? 'Sin confirmar' : `<button type="button" class="btn btn-tonal" data-confirmar="${escapar(f.id)}" aria-label="Confirmar ${escapar(f.rotulo)}">Confirmar</button>`}</td></tr>`).join('')}</tbody></table>`).join('')}
+      ${n && !soloLectura ? `<button type="button" class="btn btn-outlined" data-accion="confirmar-todos">Confirmar ${n === 1 ? 'el que falta' : `los ${n} que faltan`}</button>` : ''}`;
   }
   function propiedades() {
     pintarContexto();
@@ -437,7 +512,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       return;
     }
     if (!e) { panel.textContent = ''; if (hoja === 'panel') abrirHoja(null, false); return; }
-    const xy = campo('X (m)', 'x', e.x, true) + campo('Y (m)', 'y', e.y, true) + (e.tipo === 'microfono' ? campo('Z (m)', 'z', e.z, true) : '');
+    const xy = campo('X (m)', 'x', e.x, true) + campo('Y (m)', 'y', e.y, true) + (POSICIONES.includes(e.tipo) ? campo('Z (m)', 'z', e.z ?? '', true) : '');
     let extra = '';
     if (CAJAS.includes(e.tipo)) extra += `<div class="g2">${campo('Ancho (m)', 'ancho', e.ancho, true)}${campo('Largo (m)', 'largo', e.largo, true)}</div>`;
     if (e.tipo === 'poligono') extra += `<div class="g2">${e.puntos.map((p, i) => { const q = e.puntos[(i + 1) % e.puntos.length]; return campo(`Lado ${i + 1} (m)`, `lado-${i}`, redondear(Math.hypot(q.x - p.x, q.y - p.y)), true); }).join('')}</div>`;
@@ -447,7 +522,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (GIRABLES.includes(e.tipo)) extra += campo(e.tipo === 'viento' ? 'Dirección del viento (° hacia)' : 'Giro (° horario)', 'angulo', e.angulo || 0, true) + (['norte', 'viento'].includes(e.tipo) ? '<p class="caption">0° hacia arriba · 90° derecha · 180° abajo · 270° izquierda.</p>' : '');
     if (e.tipo === 'fuente') extra += campo('Descripción para leyenda', 'descripcion', e.descripcion || '');
     if (e.tipo === 'norte') extra += `<label class="cq-check"><input type="checkbox" data-confirmar-norte ${e.propuesta === false ? 'checked' : ''}>Orientación confirmada en visita</label>`;
-    panel.innerHTML = `${cabecera(escapar(`${CORTOS[e.tipo]}${prefijos[e.tipo] ? ' ' + e.rotulo : ''}`))}${campo('Rótulo', 'rotulo', e.rotulo || '')}${extra}<div class="${e.tipo === 'microfono' ? 'g3' : 'g2'}">${xy}</div><p class="cq-error caption" role="alert" data-error-campo></p>`;
+    panel.innerHTML = `${cabecera(escapar(`${CORTOS[e.tipo]}${prefijos[e.tipo] ? ' ' + e.rotulo : ''}`))}${campo('Rótulo', 'rotulo', e.rotulo || '')}${extra}<div class="${POSICIONES.includes(e.tipo) ? 'g3' : 'g2'}">${xy}</div><p class="cq-error caption" role="alert" data-error-campo></p>`;
   }
   function editarCampo(clave) {
     abrirHoja('panel');
@@ -479,6 +554,9 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   }
   escuchar(raiz, 'click', ev => {
     const boton = ev.target.closest('button'); if (!boton || !raiz.contains(boton)) return;
+    if (boton.dataset.papel) { darPapel(boton.dataset.papel); return; }
+    if (boton.dataset.colocar) { colocar(Number(boton.dataset.colocar)); return; }
+    if (boton.dataset.confirmar) { confirmar([boton.dataset.confirmar]); pintarTabla(); (raiz.querySelector('.cq-tabla [data-confirmar]') || raiz.querySelector('.cq-tabla h2')).focus({ preventScroll: true }); return; }
     if (boton.dataset.convertir) { convertir(boton.dataset.convertir); contexto.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); return; }
     if (boton.dataset.herramienta) { elegir(boton.dataset.herramienta); return; }
     const accion = boton.dataset.accion;
@@ -488,6 +566,10 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (accion === 'mas' || accion === 'menos') { camara.escala = Math.max(.05, Math.min(1200, camara.escala * (accion === 'mas' ? 1.4 : 1 / 1.4))); escena(); }
     if (accion === 'herramientas') abrirHoja(hoja === 'mas' ? null : 'mas');
     if (accion === 'plantillas') abrirHoja('plantillas');
+    if (accion === 'tabla') abrirHoja('tabla');
+    if (accion === 'confirmar') { confirmar([seleccionado]); svg.focus({ preventScroll: true }); }
+    if (accion === 'confirmar-todos') { confirmar(estado.elementos.filter(e => POSICIONES.includes(e.tipo)).map(e => e.id)); pintarTabla(); raiz.querySelector('.cq-tabla h2').focus({ preventScroll: true }); }
+    if (accion === 'quitar-papel') { cambiar(() => { delete actual()?.papel; }); abrirHoja(null); }
     if (accion === 'editar') abrirHoja('panel');
     if (accion === 'cerrar-hoja') abrirHoja(null);
     if (accion === 'borrar') cambiar(() => { estado.elementos = estado.elementos.filter(e => e.id !== seleccionado); seleccionado = null; });
@@ -512,7 +594,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (clave === 'nombre-origen') { cambiar(() => { estado.origen.nombre = input.value.trim() || 'Origen indicado en plano'; }, true); return; }
     const e = actual(); if (!e) return;
     const numerico = input.inputMode === 'decimal';
-    const valor = numerico ? (clave === 'valor' && input.value.trim() === '' ? '' : numero(input.value)) : input.value;
+    const valor = numerico ? (['valor', 'z'].includes(clave) && input.value.trim() === '' ? '' : numero(input.value)) : input.value;
     if (numerico && valor !== '' && (!Number.isFinite(valor) || ((['ancho', 'largo', 'longitud'].includes(clave) || clave.startsWith('lado-')) && (!LINEAS.includes(e.tipo) || clave === 'longitud') && valor <= 0))) {
       input.setAttribute('aria-invalid', 'true'); panel.querySelector('[data-error-campo]').textContent = 'Escribe una medida válida (puedes usar coma decimal).'; return;
     }
@@ -525,7 +607,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       const d = Math.hypot(e.ancho, e.largo) || 1;
       cambiar(() => { e.ancho = redondear(e.ancho / d * valor); e.largo = redondear(e.largo / d * valor); }, true);
       for (const k of ['ancho', 'largo']) panel.querySelector(`[data-campo="${k}"]`).value = String(e[k]).replace('.', ',');
-    } else cambiar(() => { if (CAJAS.includes(e.tipo) && ['ancho', 'largo'].includes(clave)) fijarCaja(e, clave, valor); else e[clave] = valor; }, true);
+    } else cambiar(() => { if (CAJAS.includes(e.tipo) && ['ancho', 'largo'].includes(clave)) fijarCaja(e, clave, valor); else if (clave === 'z' && valor === '') delete e.z; else e[clave] = valor; if (POSICIONES.includes(e.tipo) && ['x', 'y'].includes(clave)) delete e.propuesta; }, true);
     if (numerico) encajar();
     if (clave === 'rotulo' && prefijos[e.tipo]) panel.querySelector('h2').textContent = `${CORTOS[e.tipo]} ${e.rotulo}`;
   });
@@ -629,7 +711,12 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
         herramienta = 'seleccionar';
       });
       return;
-    } else if (g.movido) { recordar(g.antes); propiedades(); return; }
+    } else if (g.movido) {
+      // Moverla a su sitio es confirmarla.
+      const e = herramienta === 'seleccionar' && estado.elementos.find(e => e.id === g.id), confirma = e && POSICIONES.includes(e.tipo) && e.propuesta;
+      if (confirma) delete e.propuesta;
+      recordar(g.antes); propiedades(); if (confirma) avisar(`${e.rotulo} confirmado aquí`); return;
+    }
     if (soloLectura) return;
     if (herramienta === 'origen') { cambiar(() => { moverOrigen(iman(p.x + estado.origen.x), iman(p.y + estado.origen.y)); seleccionado = 'origen'; herramienta = 'seleccionar'; }); return; }
     if (NOMBRES[herramienta]) { cambiar(() => { agregar(herramienta, p); herramienta = 'seleccionar'; }); return; }
@@ -689,12 +776,13 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     const fuentes = estado.elementos.filter(e => e.tipo === 'fuente');
     const filas = tipos.filter(t => t !== 'fuente').map(t => ({ tipo: t, texto: NOMBRES[t] }));
     if (fuentes.length) filas.push(...fuentes.map(e => ({ tipo: 'fuente', texto: `${e.rotulo} — ${e.descripcion || 'Fuente de ruido'}`, rotulo: e.rotulo })));
+    if (sinConfirmar(estado)) filas.push({ tipo: 'microfono', texto: 'En discontinuo: posición sin confirmar', propuesta: true });
     const leyenda = []; let ly = zonaAlto + 100;
     // Una columna y líneas partidas evitan cortar descripciones largas en el informe.
     for (const fila of filas) {
       const palabras = String(fila.texto).split(/\s+/); let lineas = [''];
       for (const palabra of palabras) { if (lineas.at(-1).length + palabra.length > 100) lineas.push(''); lineas[lineas.length - 1] += (lineas.at(-1) ? ' ' : '') + palabra; }
-      const muestra = { id: 'leyenda', tipo: fila.tipo, x: 0, y: 0, rotulo: fila.tipo === 'fuente' ? fila.rotulo : '', ancho: .35, largo: CAJAS.includes(fila.tipo) ? .18 : 0, angulo: 0, valor: '' };
+      const muestra = { id: 'leyenda', tipo: fila.tipo, x: 0, y: 0, rotulo: fila.tipo === 'fuente' ? fila.rotulo : '', ancho: .35, largo: CAJAS.includes(fila.tipo) ? .18 : 0, angulo: 0, valor: '', propuesta: fila.propuesta };
       // Muestras compactas: el recinto se representa como contorno sin cotas.
       if (fila.tipo === 'recinto') muestra.tipo = 'zona';
       if (fila.tipo === 'texto') muestra.rotulo = 'T';

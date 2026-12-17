@@ -83,10 +83,10 @@ async function sketchPage(){
  +'<h2 class="group-title">Ensayos</h2>'+(!visit.trials.length?'<p class="meta">Añade los ensayos y aquí podrás hacer el croquis de cada uno.</p>'+link('Ir a Ensayos',href('ensayos')):!bases.length?'<p class="meta">Primero hace falta el croquis base.</p>':(sin.length?elegir+'<div class="chips">'+sin.map(t=>btn('Hacer croquis '+names[t.id],'add-trial-sketch','data-id="'+t.id+'"')).join('')+'</div>':'')+'<p class="meta">Si cambias la base, el cambio pasa también a estos croquis.</p>')
  +visit.trials.flatMap(t=>M.trialSketches(visit,t.id)).concat(orphans).map(sketchCard).join(''),href());
  for(const img of document.querySelectorAll('[data-preview]')){const m=await DB.get('media',img.dataset.preview);if(m){const url=URL.createObjectURL(m.blob);urls.push(url);img.src=url}}}
-async function editorPage(id){const s=visit.sketches.find(s=>s.id===id);if(!s)throw Error('Croquis no encontrado');const name=M.sketchName(visit,s);const m=await import('../croquis/croquis.js');
+async function editorPage(id){const s=visit.sketches.find(s=>s.id===id);if(!s)throw Error('Croquis no encontrado');const name=M.sketchName(visit,s),trial=visit.trials.find(t=>t.id===s.trialId);const m=await import('../croquis/croquis.js');
  document.body.dataset.inner='1';document.body.dataset.title=name;document.body.dataset.editor='1';
  $('#app').innerHTML='<main id="content"><h1 class="ttl solo-lector">'+esc(name)+'</h1><div id="editor-host"></div></main>';
- editor=m.abrirCroquis($('#editor-host'),{datos:s.datos||null,completo:true});
+ editor=m.abrirCroquis($('#editor-host'),{datos:s.datos||null,completo:true,ensayo:trial?{tipo:trial.type,emisor:trial.emisor,receptor:trial.receptor}:null});
  editor.huecos.izquierda.innerHTML=link(icon('back')+'<span class="solo-lector">Volver</span>',href('croquis'),'icon-btn icon-outlined')+'<div class="editor-info"><p class="editor-name" aria-hidden="true">'+esc(s.trialId?M.trialNames(visit)[s.trialId]||'Ensayo quitado':s.nombre)+'</p><p id="save" class="editor-save" role="status"></p></div>';
  editor.huecos.derecha.innerHTML=btn('Guardar','save-sketch','',true);status();
  editor.sketchId=id;editor.onCambio(()=>{clearTimeout(editorTimer);editorTimer=setTimeout(()=>saveSketch().catch(fail),350)})}

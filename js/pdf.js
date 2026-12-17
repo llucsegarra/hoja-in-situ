@@ -1,5 +1,6 @@
 import * as C from './config.js';
 import {trialNames,isNoise,localDate,dateES,equipmentFor,present,review,sketchName,baseSketches,trialSketches} from './model.js';
+import {tablaPosiciones} from '../croquis/posiciones.js';
 import {get} from './db.js';
 import {pdfImage,signatureBlob} from './media.js';
 export function safeName(s){return String(s||'sin_codigo').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,80)}
@@ -21,6 +22,15 @@ export async function buildPDF(v){
   for(const f of items)if(!compact||['textarea','check'].includes(f.tipo))line(f.tipo==='check'?f.etiqueta:f.etiqueta+': '+value(f,obj[f.id]));
  };
  const block=(name,list,obj)=>{if(has(list,obj)){title(name);fields(list,obj)}};
+ // Solo van a la tabla las posiciones confirmadas; de las demás se dice cuántas faltan.
+ const positions=s=>{
+  const groups=tablaPosiciones(s.datos),done=groups.map(g=>({...g,filas:g.filas.filter(r=>r.confirmada)})).filter(g=>g.filas.length),pending=groups.flatMap(g=>g.filas).filter(r=>!r.confirmada).length;if(!groups.length)return;
+  if(done.length)room(Math.min(Math.max(...done.slice(0,2).map(g=>g.filas.length))*4+28,220)),title('Posiciones XYZ · '+sketchName(v,s).split(' · ')[0]);
+  for(let i=0;i<done.length;i+=2){const pair=done.slice(i,i+2),rows=Math.max(...pair.map(g=>g.filas.length));room(Math.min(rows*4+13,200));const top=y;
+   for(const [j,g]of pair.entries()){const x=left+j*94,at=[0,34,54,74];y=top;doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.text(doc.splitTextToSize(latin(g.titulo),87)[0],x,y);doc.setFont('helvetica','normal');doc.text('Metros desde '+g.ref.nombre+' · X derecha, Y abajo',x,y+4);doc.setFont('helvetica','bold');['Punto','X','Y','Z'].forEach((h,k)=>doc.text(h,x+at[k],y+8.5,{align:k?'right':'left'}));doc.line(x,y+9.7,x+76,y+9.7);doc.setFont('helvetica','normal');y+=13.5;for(const r of g.filas){[latin(r.rotulo),r.x,r.y,r.z||'-'].forEach((c,k)=>doc.text(c,x+at[k],y,{align:k?'right':'left'}));y+=4}}
+   y=top+rows*4+15}
+  if(pending)line(pending+(pending===1?' posición sin confirmar, no incluida.':' posiciones sin confirmar, no incluidas.'),8);
+ };
  const image=async(blob,label,maxW=87,maxH=42,x=left,top=null)=>{
   if(!blob)return 0;const url=await pdfImage(blob),p=doc.getImageProperties(url),scale=Math.min(maxW/p.width,maxH/p.height),w=p.width*scale,h=p.height*scale;
   if(top===null){room(h+10);line(label,8,true);doc.addImage(url,p.fileType,x,y,w,h);y+=h+3}else doc.addImage(url,p.fileType,x,top,w,h);
@@ -48,7 +58,7 @@ export async function buildPDF(v){
   }
   block('Desviaciones · '+names[t.id],C.deviationFields(),t.deviations);
  }
- if(v.photos.length){title('Fotos');for(let i=0;i<v.photos.length;i+=2){
+ if(v.photos.length){room(70);title('Fotos');for(let i=0;i<v.photos.length;i+=2){
   const pair=v.photos.slice(i,i+2),items=[];for(const p of pair){const m=await get('media',p.mediaId);if(m)items.push({p,blob:m.blob})}
   if(!items.length)continue;
   const labels=items.map(({p})=>latin([p.category,p.caption].filter(Boolean).join(' · ')));
@@ -57,7 +67,7 @@ export async function buildPDF(v){
   for(const [j,item]of items.entries())h=Math.max(h,await image(item.blob,'',87,42,left+j*94,top));
   y=top+h+4;doc.setFont('helvetica','normal');doc.setFontSize(8);for(const [j,label]of wrapped.entries())doc.text(label,left+j*94,y);y+=labelH+4;
  }}
- const ordered=[...baseSketches(v),...v.trials.flatMap(t=>trialSketches(v,t.id))];for(const s of [...ordered,...v.sketches.filter(s=>!ordered.includes(s))]){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,sketchName(v,s),width,185)}
+ const ordered=[...baseSketches(v),...v.trials.flatMap(t=>trialSketches(v,t.id))];for(const s of [...ordered,...v.sketches.filter(s=>!ordered.includes(s))]){const m=s.previewId?await get('media',s.previewId):null;if(m)await image(m.blob,sketchName(v,s),width,185);positions(s)}
  block('Declaración responsable',C.DECLARATION,v.declaration);
  if(v.declaration.horario&&v.activity.horario)line('Horario de la actividad: '+v.activity.horario);
  for(const [key,label]of [['titular','Firma del titular'],['tecnico','Firma del técnico']]){const s=v.signatures[key];if(s){await image(signatureBlob(s.data),label,70,23);line([s.who,s.at?dateES(s.at.slice(0,10)):null].filter(Boolean).join(' · '),8)}}

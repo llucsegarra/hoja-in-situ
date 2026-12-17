@@ -60,6 +60,18 @@
 .cq-editor .cq-error{color:var(--error)}
 .cq-editor .cq-error:empty{display:none}
 .cq-editor input[aria-invalid=true]{outline:2px solid var(--error)}
+/* Tabla de posiciones */
+.cq-editor .cq-ancho{grid-column:1/-1}
+.cq-editor .cq-tabla table{width:100%;border-collapse:collapse;font-size:var(--body-l);font-variant-numeric:tabular-nums}
+.cq-editor .cq-tabla caption{padding-bottom:var(--sp-8);text-align:left;font-weight:700}
+.cq-editor .cq-tabla caption span{display:block;font-size:var(--body-m);font-weight:400;color:var(--on-surface-variant)}
+.cq-editor .cq-tabla :is(th,td){height:56px;padding:0 var(--sp-4);border-top:var(--line) solid var(--outline-variant);text-align:right;font-weight:400}
+.cq-editor .cq-tabla thead th{height:32px;border-top:0;font-size:var(--body-m);color:var(--on-surface-variant)}
+.cq-editor .cq-tabla th:first-child{padding-left:0;text-align:left}
+.cq-editor .cq-tabla tbody th{font-weight:700}
+.cq-editor .cq-tabla td:last-child{padding-right:0;font-size:var(--body-m)}
+.cq-editor .cq-tabla .btn{padding-inline:var(--sp-12);font-size:var(--body-m)}
+.cq-editor .cq-oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @keyframes cq-subir{from{transform:translateY(24px)}}
 
 /* Móvil tumbado: la barra pasa al lado para no comerse el alto */
