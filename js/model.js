@@ -5,6 +5,8 @@ export const now=()=>new Date().toISOString();
 export const localDate=()=>new Date().toLocaleDateString('sv-SE');
 export const localTime=()=>new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
 export const dateES=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?s.split('-').reverse().join('/'):String(s||'');
+// Los ajustes guardados en el móvil no traen las actividades añadidas después.
+export function completeSettings(s){for(const [name,sources] of Object.entries(C.DEFAULT_ACTIVITIES))if(!Object.hasOwn(s.activities,name))s.activities[name]=[...sources];return s}
 export function defaults(){return{id:'config',tecnico:'',equipment:Object.fromEntries(C.EQUIPMENT.map(([id])=>[id,''])),referencia:'',tiempo:'',activities:structuredClone(C.DEFAULT_ACTIVITIES)}}
 export function createVisit(settings,general={}){const g={codigo:'AC26',fecha:localDate(),hora:localTime(),tecnico:settings.tecnico,...general};return{schema:C.SCHEMA,id:uid(),status:'en curso',deleted:false,general:g,equipment:Object.fromEntries(C.EQUIPMENT.map(([id])=>[id,{value:settings.equipment[id]||''}])),coverage:{},verification:{referencia:settings.referencia||''},meteo:{},activity:{periodo:period(g.hora)},building:{},premuestreo:[],sources:[],trials:[],sketches:[],photos:[],declaration:{fechaLicencia:localDate()},signatures:{},history:[],deliveries:[],edition:1,revision:0,createdAt:now(),updatedAt:now()}}
 export const period=time=>{const h=Number((time||'').split(':')[0]);return h>=8&&h<22?'Día':'Noche'};

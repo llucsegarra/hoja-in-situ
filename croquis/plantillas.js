@@ -21,6 +21,12 @@ function crear(id, nombre, contenido) {
     zona(3.6, .3, 2.8, 1.1, 'Cabina'); fuente(5, 1.8, 'EM', 'Equipo de música');
     altavoz(1.2, 1.3, 'A1'); altavoz(8.8, 1.3, 'A2'); puerta();
   }
+  if (contenido === 'supermercado') {
+    zona(.4, .4, 4, 1.8, 'Cámaras'); zona(.6, 3, 5, .9, 'Lineal');
+    zona(.6, 4.9, 5, .9, 'Lineal'); zona(7, 4.2, 2, 2.2, 'Cajas');
+    fuente(3.8, 1.3, 'CF', 'Cámaras frigoríficas'); fuente(6.3, 2.2, 'MG', 'Megafonía');
+    fuente(8.7, -.45, 'AA', 'Aires acondicionados'); fuente(6.5, -.45, 'RA', 'Renovación de aire'); puerta();
+  }
   if (contenido === 'gimnasio') {
     zona(.4, .5, 3.6, 2, 'Cardio'); zona(.4, 4, 3.6, 2.5, 'Pesas');
     zona(5.5, 2, 3.5, 4.7, 'Sala de clases'); fuente(8, -.45, 'AA', 'Climatización');
@@ -45,7 +51,7 @@ function congelar(obj) { Object.values(obj).forEach(v => { if (v && typeof v ===
 export const PLANTILLAS = congelar([
   crear('blanco', 'En blanco'), crear('rectangular', 'Local rectangular vacío'),
   crear('restaurante', 'Restaurante', 'restaurante'), crear('bar', 'Bar', 'bar'),
-  crear('pub', 'Pub o discoteca', 'pub'), crear('gimnasio', 'Gimnasio', 'gimnasio'),
+  crear('pub', 'Pub o discoteca', 'pub'), crear('supermercado', 'Supermercado', 'supermercado'), crear('gimnasio', 'Gimnasio', 'gimnasio'),
   crear('taller', 'Taller', 'taller'), crear('vivienda', 'Vivienda', 'vivienda')
 ]);
 export function dimensionarPlantilla(id, ancho, largo) {

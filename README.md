@@ -1,6 +1,6 @@
 ﻿# Hoja in situ
 
-Versión 0.4.0. Recoge los datos de una visita acústica y genera un documento para la oficina. No decide procedimientos, validez ni conformidad. Los avisos nunca impiden generar o compartir.
+Versión 0.4.1. Recoge los datos de una visita acústica y genera un documento para la oficina. No decide procedimientos, validez ni conformidad. Los avisos nunca impiden generar o compartir.
 
 1. En Ajustes, indica el técnico, sus equipos, la referencia del calibrador y el tiempo habitual. Las fuentes típicas se pueden editar por actividad.
 2. Crea una visita con referencia, fecha y hora. Completa los bloques que necesites, añade ensayos, fotos, croquis y firmas.
