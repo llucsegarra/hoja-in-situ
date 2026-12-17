@@ -1,6 +1,6 @@
-const CACHE='labacustic-0.4.1-20261217-1';
+const CACHE='labacustic-0.5.0-20261217-1';
 const ROOT=new URL('./',self.location.href);
-const ASSETS=['./','index.html','css/styles.css','css/app.css','assets/Manrope-Regular.ttf','assets/Manrope-Medium.ttf','assets/Manrope-Bold.ttf','js/app.js','js/config.js','js/equipos.js','js/db.js','js/model.js','js/media.js','js/pdf.js','js/zip.js','js/package.js','js/validate.js','vendor/jspdf.umd.min.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png'];
+const ASSETS=['./','index.html','css/styles.css','css/app.css','assets/Manrope-Regular.ttf','assets/Manrope-Medium.ttf','assets/Manrope-Bold.ttf','js/app.js','js/config.js','js/equipos.js','js/db.js','js/model.js','js/siglas.js','js/media.js','js/pdf.js','js/zip.js','js/package.js','js/validate.js','vendor/jspdf.umd.min.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll([...ASSETS,'croquis/croquis.js','croquis/formas.js','croquis/posiciones.js','croquis/plantillas.js','croquis/croquis.css'].map(p=>new URL(p,ROOT).href));})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('labacustic-')&&key!==CACHE)await caches.delete(key);await self.clients.claim()})()));
 self.addEventListener('message',event=>{if(event.source?.url&&new URL(event.source.url).origin===ROOT.origin&&new URL(event.source.url).pathname.startsWith(ROOT.pathname)&&event.data?.type==='SKIP_WAITING')self.skipWaiting()});

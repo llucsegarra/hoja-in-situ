@@ -1,5 +1,6 @@
 import * as C from './config.js';
 import {sinConfirmar} from '../croquis/posiciones.js';
+import {siglas} from './siglas.js';
 export const uid=()=>crypto.randomUUID();
 export const now=()=>new Date().toISOString();
 export const localDate=()=>new Date().toLocaleDateString('sv-SE');
@@ -10,8 +11,9 @@ export function completeSettings(s){for(const [name,sources] of Object.entries(C
 export function defaults(){return{id:'config',tecnico:'',equipment:Object.fromEntries(C.EQUIPMENT.map(([id])=>[id,''])),referencia:'',tiempo:'',activities:structuredClone(C.DEFAULT_ACTIVITIES)}}
 export function createVisit(settings,general={}){const g={codigo:'AC26',fecha:localDate(),hora:localTime(),tecnico:settings.tecnico,...general};return{schema:C.SCHEMA,id:uid(),status:'en curso',deleted:false,general:g,equipment:Object.fromEntries(C.EQUIPMENT.map(([id])=>[id,{value:settings.equipment[id]||''}])),coverage:{},verification:{referencia:settings.referencia||''},meteo:{},activity:{periodo:period(g.hora)},building:{},premuestreo:[],sources:[],trials:[],sketches:[],photos:[],declaration:{fechaLicencia:localDate()},signatures:{},history:[],deliveries:[],edition:1,revision:0,createdAt:now(),updatedAt:now()}}
 export const period=time=>{const h=Number((time||'').split(':')[0]);return h>=8&&h<22?'Día':'Noche'};
-export function createTrial(type,settings=defaults()){const noise=['V','E'].includes(type);return{id:uid(),type,fields:noise?{fuentes:[]}:{norma:'EN-ISO-16283-'+(type==='I'?2:type==='FA'?3:1),procedimiento:'por defecto'},emisor:{},receptor:{},measures:noise?[createMeasure(0,settings)]:[],deviations:{},records:noise?{}:Object.fromEntries(Object.entries(C.RECORD_GROUPS).map(([group,names])=>[group,names.map(nombre=>({nombre,registro:''}))]))}}
+export function createTrial(type,settings=defaults()){const noise=['V','E'].includes(type);return{id:uid(),type,fields:noise?{fuentes:[],...(type==='E'?{alturaMic:C.MIC_HEIGHT}:{})}:{norma:'EN-ISO-16283-'+(type==='I'?2:type==='FA'?3:1),procedimiento:'por defecto'},emisor:{},receptor:{},measures:noise?[createMeasure(0,settings)]:[],deviations:{},records:noise?{}:Object.fromEntries(Object.entries(C.RECORD_GROUPS).map(([group,names])=>[group,names.map(nombre=>({nombre,registro:''}))]))}}
 export const createMeasure=(i,settings)=>({tipo:i===0?'Ruido de fondo':'Nivel recibido',tiempo:settings.tiempo||'',registro:'',eventos:''});
+export const sourceCodes=v=>siglas(v.sources.map(s=>s.fields));
 export const createSource=nombre=>({id:uid(),fields:{nombre:nombre||'',regimen:''}});
 export function trialNames(v){const counts={};return Object.fromEntries(v.trials.map(t=>[t.id,t.type+(counts[t.type]=(counts[t.type]||0)+1)]))}
 export const isNoise=t=>['V','E'].includes(t.type);
@@ -44,16 +46,16 @@ export function review(v){const missing=[];const need=(ok,label)=>{if(!ok)missin
  const names=trialNames(v);for(const t of v.trials){const rows=isNoise(t)?t.measures:Object.values(t.records).flat();const absent=rows.filter(r=>!r.registro).length;need(rows.length&&!absent,names[t.id]+': '+(absent||'sin')+' números de registro pendientes')}
  need(paper(v,'Fachada'),'Foto de fachada');need(v.sketches.some(s=>s.previewId)||paper(v,'Croquis en papel'),'Croquis o foto del croquis');
  for(const s of v.sketches){const n=s.trialId?sinConfirmar(s.datos):0;need(!n,sketchName(v,s).split(' · ')[0]+': '+n+(n===1?' posición sin confirmar':' posiciones sin confirmar'))}
- need(paper(v,'Declaración firmada')||(v.declaration.nombre&&v.declaration.apellidos&&v.declaration.dni&&v.signatures.titular),'Declaración responsable o foto firmada');need(v.signatures.tecnico,'Firma del técnico');return{missing};
+ need(paper(v,'Declaración firmada')||(v.declaration.nombre&&v.declaration.apellidos&&v.declaration.dni&&v.signatures.titular),'Declaración responsable o foto firmada');return{missing};
 }
 export const photoSection=(v,p)=>p.category;
 export function blockStates(v){const state=(values,done)=>done?'hecho':values.some(present)?'a medias':'vacío';return{
  equipos:state(Object.values(v.verification),['antes','despues','registroAntes','registroDespues'].every(k=>present(v.verification[k]))&&!equipmentMissing(v).length),
  meteo:state(Object.values(v.meteo),C.METEO.every(f=>present(v.meteo[f.id]))),
- actividad:state([v.activity.actividad,v.activity.vivienda,...v.sources.map(s=>s.fields.nombre)],v.activity.actividad&&v.activity.vivienda&&v.activity.estancia&&v.sources.length&&v.sources.every(s=>s.fields.nombre&&s.fields.regimen)),
+ actividad:state([v.activity.actividad,...C.ADJOINING.map(f=>v.activity[f.id]),...v.sources.map(s=>s.fields.nombre)],v.activity.actividad&&(v.activity.situacion||C.ADJOINING.every(f=>v.activity[f.id]))&&v.sources.length&&v.sources.every(s=>s.fields.nombre&&s.fields.regimen)),
  ensayos:state(v.trials.map(t=>t.id),v.trials.length&&v.trials.every(t=>{const r=isNoise(t)?t.measures:Object.values(t.records).flat();return r.length&&r.every(x=>x.registro)})),
  fotos:state(v.photos.map(p=>p.id),paper(v,'Fachada')),
  croquis:state(v.sketches.map(s=>s.id),v.sketches.some(s=>s.previewId)||paper(v,'Croquis en papel')),
  declaracion:state([v.declaration.nombre,v.signatures.titular],paper(v,'Declaración firmada')||(v.declaration.nombre&&v.declaration.apellidos&&v.declaration.dni&&v.signatures.titular)),
- cierre:state([v.signatures.tecnico,v.lastPDF],!!v.lastPDF)
+ cierre:state([v.lastPDF],!!v.lastPDF)
 }}

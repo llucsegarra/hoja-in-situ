@@ -2,6 +2,7 @@ import { validateSketch } from '../js/validate.js';
 import { PLANTILLAS, dimensionarPlantilla } from './plantillas.js';
 import { reconocer } from './formas.js';
 import { DISTANCIAS, POSICIONES, contorno, esRecinto, papeles, proponer, recintoDe, referencia, reparto, sinConfirmar, tablaPosiciones } from './posiciones.js';
+import { HABITUALES } from '../js/siglas.js';
 export { PLANTILLAS };
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -20,7 +21,7 @@ const LINEAS = ['pared', 'particion', 'cota'];
 const GIRABLES = ['puerta', 'ventana', 'norte', 'viento'];
 // Lo que se puede cambiar por otra cosa con un toque después de dibujarlo.
 const CONVERTIBLES = [['recinto', 'zona', 'circulo', 'suelo'], ['pared', 'puerta', 'ventana', 'cota', 'particion']];
-const prefijos = { fuente: 'F', microfono: 'P', altavoz: 'A', martillos: 'MM' };
+const prefijos = { microfono: 'P', altavoz: 'A', martillos: 'MM' };
 let instancia = 0;
 const icono = contenido => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">${contenido}</svg>`;
 const ICONOS = {
@@ -46,8 +47,9 @@ function campo(nombre, clave, valor, numerico = false, extra = '') {
  * Monta una instancia independiente. No modifica datos recibidos ni realiza E/S.
  * Con `completo` ocupa toda la pantalla; la app pone sus botones en `huecos`.
  * `ensayo` ({ tipo, emisor, receptor }) permite marcar recintos y proponer posiciones.
+ * `fuentes` ([{ sigla, nombre }]) son las de la visita, para ponerlas con su sigla.
  */
-export function abrirCroquis(contenedor, { datos = null, soloLectura = false, completo = false, ensayo = null } = {}) {
+export function abrirCroquis(contenedor, { datos = null, soloLectura = false, completo = false, ensayo = null, fuentes = [] } = {}) {
   if (!(contenedor instanceof Element)) throw new TypeError('Falta el contenedor del croquis.');
   let estado = copiar(datos ?? PLANTILLAS[0].datos);
   validateSketch(estado);
@@ -56,6 +58,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   let seleccionado = null, herramienta = vacio() && !soloLectura ? 'dibujar' : 'seleccionar', destruido = false;
   let anchoVista = 0, altoVista = 0, camara = { x: 0, y: 0, escala: 25 };
   let historial = [], futuro = [], gesto = null, pinza = null, multiples = false, hoja = null, abridor = null, relojAviso = 0;
+  const catalogo = fuentes.length ? fuentes : HABITUALES;
+  let proxima = null;
   const roles = soloLectura || !ensayo ? [] : papeles(ensayo.tipo);
   const idRejilla = `cq-rejilla-${++instancia}`;
   let rejillaLectura = !!estado.rejilla;
@@ -182,6 +186,8 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   }
   function elegir(t) {
     herramienta = t; seleccionado = t === 'origen' ? 'origen' : null;
+    // Propone la primera fuente de la visita que aún no está en el plano.
+    if (t === 'fuente') proxima = catalogo.find(f => !estado.elementos.some(e => e.tipo === 'fuente' && e.rotulo === f.sigla)) || catalogo[0];
     abrirHoja(null, false); pintar();
     if (t === 'dibujar' && !vacio()) avisar('Dibuja: la forma se endereza sola');
     if (t === 'seleccionar') avisar('Toca un elemento para moverlo');
@@ -309,9 +315,9 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (CAJAS.includes(tipo)) Object.assign(e, { ancho: tipo === 'recinto' ? 4 : 2, largo: tipo === 'recinto' ? 3 : 1.5 });
     if (LINEAS.includes(tipo)) Object.assign(e, { ancho: 2, largo: 0 });
     if (tipo === 'cota') e.valor = '';
-    if (tipo === 'microfono') e.z = 1.5;
+    if (tipo === 'microfono') { const z = numero(ensayo?.micro ?? ''); e.z = z >= 0 && z < 100 ? z : 1.5; }
     if (tipo === 'martillos') e.z = 0;
-    if (tipo === 'fuente') e.descripcion = 'Fuente de ruido';
+    if (tipo === 'fuente') { const f = proxima || catalogo[0]; e.rotulo = f.sigla; e.descripcion = f.nombre; }
     if (GIRABLES.includes(tipo)) e.angulo = 0;
     if (['puerta', 'ventana'].includes(tipo)) e.ancho = 1;
     if (tipo === 'norte') { e.rotulo = 'N'; e.propuesta = true; }
@@ -437,18 +443,30 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     svg.innerHTML = `<defs><pattern id="${idRejilla}" x="${o.x}" y="${o.y}" width="${paso}" height="${paso}" patternUnits="userSpaceOnUse"><path d="M${paso} 0H0V${paso}" fill="none" stroke="#e2e2e2" stroke-width=".7"/></pattern></defs><rect width="100%" height="100%" fill="#fff"/>${(soloLectura ? rejillaLectura : estado.rejilla) ? `<rect width="100%" height="100%" fill="url(#${idRejilla})"/>` : ''}<g font-family="Manrope, sans-serif">${orden.map(e => dibujar(e, proyectar, camara.escala)).join('')}${dibujarOrigen(proyectar)}${tiradores()}</g>`;
   }
   function pintarContexto() {
+    const listaFuentes = sigla => `<div class="cq-fuentes" role="group" aria-label="Qué fuente es">${catalogo.map((f, i) => `<button type="button" class="btn btn-tonal" data-fuente="${i}" aria-pressed="${f.sigla === sigla}"><strong>${escapar(f.sigla)}</strong><span>${escapar(f.nombre)}</span></button>`).join('')}</div>`;
+    if (!soloLectura && herramienta === 'fuente') { contexto.hidden = false; contexto.innerHTML = listaFuentes(proxima?.sigla); return; }
     const e = actual(), visible = !soloLectura && (e || seleccionado === 'origen') && ['seleccionar', 'dibujar'].includes(herramienta);
     contexto.hidden = !visible;
     if (!visible) { contexto.textContent = ''; return; }
     const tipos = e && CONVERTIBLES.find(t => t.includes(e.tipo));
-    const nombre = !e ? 'Origen' : prefijos[e.tipo] ? `${CORTOS[e.tipo]} ${e.rotulo}` : CORTOS[e.tipo];
+    const nombre = !e ? 'Origen' : prefijos[e.tipo] || e.tipo === 'fuente' ? `${CORTOS[e.tipo]} ${e.rotulo}` : CORTOS[e.tipo];
     const pendiente = e && POSICIONES.includes(e.tipo) && e.propuesta;
+    const corrido = contexto.querySelector('.cq-fuentes')?.scrollLeft || 0;
     contexto.innerHTML = `<div class="cq-contexto-fila"><p><strong>${escapar(pendiente ? e.rotulo : nombre)}</strong><span>${pendiente ? 'Sin confirmar' : e ? escapar(medida(e)) : ''}</span></p>
       ${pendiente ? '<button type="button" class="btn btn-filled" data-accion="confirmar">Confirmar</button>' : ''}
       <button type="button" class="btn btn-tonal" data-accion="editar">${!e ? 'Nombre' : medida(e) ? 'Medidas' : 'Editar'}</button>
       ${e ? `<button type="button" class="icon-btn icon-outlined" data-accion="borrar" aria-label="Borrar ${escapar(nombre)}">${ICONOS.borrar}</button>` : ''}</div>
+      ${e?.tipo === 'fuente' ? listaFuentes(e.rotulo) : ''}
       ${tipos ? `<div class="cq-tipos" role="group" aria-label="Cambiar tipo de elemento">${tipos.map(t => `<button type="button" class="btn btn-tonal" data-convertir="${t}" aria-pressed="${t === e.tipo}">${t === 'suelo' ? 'Suelo' : CORTOS[t]}</button>`).join('')}</div>` : ''}
       ${e && esRecinto(e) && roles.length ? `<div class="cq-tipos" role="group" aria-label="Papel del recinto en el ensayo">${roles.map(r => `<button type="button" class="btn btn-tonal" data-papel="${r}" aria-pressed="${e.papel === r}">${r === 'emisor' ? 'Emisor' : 'Receptor'}</button>`).join('')}</div>` : ''}`;
+    if (e?.tipo === 'fuente') verFuente(corrido);
+  }
+  /** La fila de fuentes se desplaza de lado: deja a la vista la elegida. */
+  function verFuente(corrido) {
+    const fila = contexto.querySelector('.cq-fuentes'), elegida = fila?.querySelector('[aria-pressed="true"]');
+    if (!elegida) return;
+    fila.scrollLeft = corrido; const a = fila.getBoundingClientRect(), b = elegida.getBoundingClientRect();
+    if (b.left < a.left || b.right > a.right) fila.scrollLeft += b.left - a.left;
   }
   /** Marca el recinto y abre la hoja para colocar. Solo hay un emisor y un receptor. */
   function darPapel(papel) {
@@ -522,7 +540,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (GIRABLES.includes(e.tipo)) extra += campo(e.tipo === 'viento' ? 'Dirección del viento (° hacia)' : 'Giro (° horario)', 'angulo', e.angulo || 0, true) + (['norte', 'viento'].includes(e.tipo) ? '<p class="caption">0° hacia arriba · 90° derecha · 180° abajo · 270° izquierda.</p>' : '');
     if (e.tipo === 'fuente') extra += campo('Descripción para leyenda', 'descripcion', e.descripcion || '');
     if (e.tipo === 'norte') extra += `<label class="cq-check"><input type="checkbox" data-confirmar-norte ${e.propuesta === false ? 'checked' : ''}>Orientación confirmada en visita</label>`;
-    panel.innerHTML = `${cabecera(escapar(`${CORTOS[e.tipo]}${prefijos[e.tipo] ? ' ' + e.rotulo : ''}`))}${campo('Rótulo', 'rotulo', e.rotulo || '')}${extra}<div class="${POSICIONES.includes(e.tipo) ? 'g3' : 'g2'}">${xy}</div><p class="cq-error caption" role="alert" data-error-campo></p>`;
+    panel.innerHTML = `${cabecera(escapar(`${CORTOS[e.tipo]}${prefijos[e.tipo] || e.tipo === 'fuente' ? ' ' + e.rotulo : ''}`))}${campo(e.tipo === 'fuente' ? 'Sigla' : 'Rótulo', 'rotulo', e.rotulo || '')}${extra}<div class="${POSICIONES.includes(e.tipo) ? 'g3' : 'g2'}">${xy}</div><p class="cq-error caption" role="alert" data-error-campo></p>`;
   }
   function editarCampo(clave) {
     abrirHoja('panel');
@@ -554,6 +572,11 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
   }
   escuchar(raiz, 'click', ev => {
     const boton = ev.target.closest('button'); if (!boton || !raiz.contains(boton)) return;
+    if (boton.dataset.fuente) {
+      const f = catalogo[Number(boton.dataset.fuente)];
+      if (herramienta === 'fuente') { proxima = f; pintarContexto(); } else cambiar(() => { const e = actual(); if (e?.tipo === 'fuente') { e.rotulo = f.sigla; e.descripcion = f.nombre; } });
+      contexto.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); return;
+    }
     if (boton.dataset.papel) { darPapel(boton.dataset.papel); return; }
     if (boton.dataset.colocar) { colocar(Number(boton.dataset.colocar)); return; }
     if (boton.dataset.confirmar) { confirmar([boton.dataset.confirmar]); pintarTabla(); (raiz.querySelector('.cq-tabla [data-confirmar]') || raiz.querySelector('.cq-tabla h2')).focus({ preventScroll: true }); return; }
@@ -609,7 +632,7 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
       for (const k of ['ancho', 'largo']) panel.querySelector(`[data-campo="${k}"]`).value = String(e[k]).replace('.', ',');
     } else cambiar(() => { if (CAJAS.includes(e.tipo) && ['ancho', 'largo'].includes(clave)) fijarCaja(e, clave, valor); else if (clave === 'z' && valor === '') delete e.z; else e[clave] = valor; if (POSICIONES.includes(e.tipo) && ['x', 'y'].includes(clave)) delete e.propuesta; }, true);
     if (numerico) encajar();
-    if (clave === 'rotulo' && prefijos[e.tipo]) panel.querySelector('h2').textContent = `${CORTOS[e.tipo]} ${e.rotulo}`;
+    if (clave === 'rotulo' && (prefijos[e.tipo] || e.tipo === 'fuente')) panel.querySelector('h2').textContent = `${CORTOS[e.tipo]} ${e.rotulo}`;
   });
 
   const posicion = ev => { const b = svg.getBoundingClientRect(); return { x: (ev.clientX - b.left) * anchoVista / b.width, y: (ev.clientY - b.top) * altoVista / b.height }; };
@@ -756,7 +779,6 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     if (destruido) throw new Error('El editor está destruido.');
     const b = limites(), margen = 110, dibujoAncho = 1380, dibujoAlto = 960;
     const escala = Math.min(dibujoAncho / b.ancho, dibujoAlto / b.largo, 140);
-    const ancho = 1600;
     const proy = (x, y) => ({ x: margen + (dibujoAncho - b.ancho * escala) / 2 + (x - b.x) * escala, y: margen + (y - b.y) * escala });
     const plano = estado.elementos.map(e => dibujar(e, proy, escala, true)).join('') + dibujarOrigen(proy, true);
     // Medir también textos y arcos girados: las posiciones por sí solas no
@@ -768,35 +790,44 @@ export function abrirCroquis(contenedor, { datos = null, soloLectura = false, co
     raiz.append(medida);
     const caja = medida.firstElementChild.getBBox(); medida.remove();
     const factor = Math.min(1, 1400 / Math.max(1, caja.width));
+    const norteSuelto = !estado.elementos.some(e => e.tipo === 'norte');
+    // La hoja se ciñe al dibujo para que en el documento no salga pequeño entre márgenes.
+    const ancho = Math.round(Math.max(1120, Math.min(1600, caja.width * factor + 200 + (norteSuelto ? 200 : 0))));
     const trasladarX = (ancho - caja.width * factor) / 2 - caja.x * factor;
     const trasladarY = 80 - caja.y * factor;
     const zonaAlto = Math.max(480, caja.height * factor + 160);
     const planoAjustado = `<g transform="translate(${trasladarX} ${trasladarY}) scale(${factor})">${plano}</g>`;
     const tipos = [...new Set([...estado.elementos.map(e => e.tipo === 'poligono' ? 'recinto' : e.tipo), 'norte'])];
-    const fuentes = estado.elementos.filter(e => e.tipo === 'fuente');
+    const fuentesPlano = estado.elementos.filter(e => e.tipo === 'fuente');
     const filas = tipos.filter(t => t !== 'fuente').map(t => ({ tipo: t, texto: NOMBRES[t] }));
-    if (fuentes.length) filas.push(...fuentes.map(e => ({ tipo: 'fuente', texto: `${e.rotulo} — ${e.descripcion || 'Fuente de ruido'}`, rotulo: e.rotulo })));
+    const puestas = fuentesPlano.filter((e, i) => fuentesPlano.findIndex(o => o.rotulo === e.rotulo && o.descripcion === e.descripcion) === i);
+    if (puestas.length) filas.push(...puestas.map(e => ({ tipo: 'fuente', texto: `${e.rotulo} — ${e.descripcion || 'Fuente de ruido'}`, rotulo: e.rotulo })));
     if (sinConfirmar(estado)) filas.push({ tipo: 'microfono', texto: 'En discontinuo: posición sin confirmar', propuesta: true });
-    const leyenda = []; let ly = zonaAlto + 100;
-    // Una columna y líneas partidas evitan cortar descripciones largas en el informe.
-    for (const fila of filas) {
+    // Dos columnas si todo cabe en media hoja; si hay descripciones largas, una y con líneas partidas.
+    const columnas = filas.length > 3 && filas.every(f => String(f.texto).length * 10.5 < ancho / 2 - 175) ? 2 : 1, porColumna = Math.ceil(filas.length / columnas);
+    const leyenda = []; let ly = zonaAlto + 100, fondo = ly;
+    for (const [i, fila] of filas.entries()) {
+      if (i && i % porColumna === 0) ly = zonaAlto + 100;
+      const lx = i < porColumna ? 0 : ancho / 2 - 80;
       const palabras = String(fila.texto).split(/\s+/); let lineas = [''];
-      for (const palabra of palabras) { if (lineas.at(-1).length + palabra.length > 100) lineas.push(''); lineas[lineas.length - 1] += (lineas.at(-1) ? ' ' : '') + palabra; }
+      for (const palabra of palabras) { if (lineas.at(-1).length + palabra.length > (ancho - 280) / 11) lineas.push(''); lineas[lineas.length - 1] += (lineas.at(-1) ? ' ' : '') + palabra; }
       const muestra = { id: 'leyenda', tipo: fila.tipo, x: 0, y: 0, rotulo: fila.tipo === 'fuente' ? fila.rotulo : '', ancho: .35, largo: CAJAS.includes(fila.tipo) ? .18 : 0, angulo: 0, valor: '', propuesta: fila.propuesta };
       // Muestras compactas: el recinto se representa como contorno sin cotas.
       if (fila.tipo === 'recinto') muestra.tipo = 'zona';
       if (fila.tipo === 'texto') muestra.rotulo = 'T';
       const y = ly;
-      leyenda.push(dibujar(muestra, () => ({ x: 115, y }), 65, true));
-      leyenda.push(...lineas.map((s, i) => `<text x="190" y="${y + i * 25 + 6}" font-size="20">${escapar(s)}</text>`));
+      leyenda.push(dibujar(muestra, () => ({ x: lx + 115, y }), 65, true));
+      leyenda.push(...lineas.map((s, i) => `<text x="${lx + 190}" y="${y + i * 25 + 6}" font-size="20">${escapar(s)}</text>`));
       ly += Math.max(['norte', 'viento'].includes(fila.tipo) ? 80 : 56, lineas.length * 25 + 16);
+      fondo = Math.max(fondo, ly);
     }
+    ly = fondo;
     const nombreOrigen = String(estado.origen.nombre || 'Origen indicado en plano');
     const altura = ly + 100;
-    const norte = estado.elementos.some(e => e.tipo === 'norte') ? '' : `<g transform="translate(1480 100)" stroke="#000" fill="none" stroke-width="2"><path d="M0 24V-24m-7 10 7-10 7 10"/><text x="0" y="47" fill="#000" stroke="none" text-anchor="middle" font-size="18">N*</text></g>`;
+    const norte = !norteSuelto ? '' : `<g transform="translate(${ancho - 90} 100)" stroke="#000" fill="none" stroke-width="2"><path d="M0 24V-24m-7 10 7-10 7 10"/><text x="0" y="47" fill="#000" stroke="none" text-anchor="middle" font-size="18">N*</text></g>`;
     const nortes = estado.elementos.filter(e => e.tipo === 'norte');
     const propuesta = !nortes.length || nortes.some(e => e.propuesta !== false);
-    return `<svg xmlns="${NS}" width="${ancho}" height="${altura}" viewBox="0 0 ${ancho} ${altura}"><rect width="100%" height="100%" fill="#fff"/><g font-family="Manrope, Arial, sans-serif" fill="#000">${planoAjustado}${norte}<path d="M80 ${zonaAlto + 12}H1520" stroke="#000"/><text x="80" y="${zonaAlto + 49}" font-size="22" font-weight="700">Leyenda · medidas en metros</text>${leyenda.join('')}<text x="80" y="${ly + 12}" font-size="18">Origen O (0, 0): ${escapar(nombreOrigen.slice(0, 115))} · +X derecha · +Y abajo.</text><text x="80" y="${ly + 44}" font-size="18">${propuesta ? 'Norte: orientación pendiente de indicar en visita.' : 'Orientación del norte indicada por el técnico.'}</text></g></svg>`;
+    return `<svg xmlns="${NS}" width="${ancho}" height="${altura}" viewBox="0 0 ${ancho} ${altura}"><rect width="100%" height="100%" fill="#fff"/><g font-family="Manrope, Arial, sans-serif" fill="#000">${planoAjustado}${norte}<path d="M80 ${zonaAlto + 12}H${ancho - 80}" stroke="#000"/><text x="80" y="${zonaAlto + 49}" font-size="22" font-weight="700">Leyenda · medidas en metros</text>${leyenda.join('')}<text x="80" y="${ly + 12}" font-size="18">Origen O (0, 0): ${escapar(nombreOrigen.slice(0, 115))} · +X derecha · +Y abajo.</text><text x="80" y="${ly + 44}" font-size="18">${propuesta ? 'Norte: orientación pendiente de indicar en visita.' : 'Orientación del norte indicada por el técnico.'}</text></g></svg>`;
   }
   return {
     huecos: { izquierda: raiz.querySelector('.cq-hueco-izquierda'), derecha: raiz.querySelector('.cq-hueco-derecha') },

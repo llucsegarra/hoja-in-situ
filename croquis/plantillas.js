@@ -12,7 +12,7 @@ function crear(id, nombre, contenido) {
     zona(.4, 3.5, 1, 3.3, 'Barra'); zona(.3, .3, 3.4, 2.2, 'Cocina');
     elementos.push(elemento('pared', 0, 2.8, { ancho: 4, largo: 0, rotulo: 'Tabique cocina' }));
     zona(4.8, 3.7, 3.7, 2.4, contenido === 'bar' ? 'Mesas / público' : 'Público');
-    fuente(3.1, .75, 'CA', 'Campana'); fuente(8.7, -.45, 'AA', 'Aire acondicionado en fachada');
+    fuente(3.1, .75, 'CE', 'Campana extractora'); fuente(8.7, -.45, 'AACC', 'Aire acondicionado en fachada');
     if (contenido === 'bar') fuente(7.4, 1.8, 'TV', 'Televisión');
     puerta();
   }
@@ -25,16 +25,16 @@ function crear(id, nombre, contenido) {
     zona(.4, .4, 4, 1.8, 'Cámaras'); zona(.6, 3, 5, .9, 'Lineal');
     zona(.6, 4.9, 5, .9, 'Lineal'); zona(7, 4.2, 2, 2.2, 'Cajas');
     fuente(3.8, 1.3, 'CF', 'Cámaras frigoríficas'); fuente(6.3, 2.2, 'MG', 'Megafonía');
-    fuente(8.7, -.45, 'AA', 'Aires acondicionados'); fuente(6.5, -.45, 'RA', 'Renovación de aire'); puerta();
+    fuente(8.7, -.45, 'AACC', 'Aires acondicionados'); fuente(6.5, -.45, 'RA', 'Renovación de aire'); puerta();
   }
   if (contenido === 'gimnasio') {
     zona(.4, .5, 3.6, 2, 'Cardio'); zona(.4, 4, 3.6, 2.5, 'Pesas');
-    zona(5.5, 2, 3.5, 4.7, 'Sala de clases'); fuente(8, -.45, 'AA', 'Climatización');
+    zona(5.5, 2, 3.5, 4.7, 'Sala de clases'); fuente(8, -.45, 'AACC', 'Climatización');
     fuente(6.8, 1, 'EM', 'Equipo de música'); puerta();
   }
   if (contenido === 'taller') {
     zona(.4, .4, 3, 1, 'Banco de trabajo'); zona(5.8, 2.7, 3.3, 3.5, 'Trabajo');
-    fuente(1.5, 2.7, 'CP', 'Compresor'); fuente(7.5, 1, 'EX', 'Extractor'); puerta();
+    fuente(1.5, 2.7, 'CM', 'Compresor'); fuente(7.5, 1, 'EX', 'Extractor'); puerta();
   }
   if (contenido === 'vivienda') {
     elementos[0].rotulo = 'Vivienda';
